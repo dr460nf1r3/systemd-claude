@@ -3,13 +3,14 @@ from pathlib import Path
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import config, run, snapshots
 from systemd_claude.config import Error, Machine
 
 
 @pytest.fixture
 def target(host) -> Machine:
-    machine = Machine(name="test", distro="nixos", image="/infra#claude", owner="alice")
+    machine = make_machine()
     machine.root.mkdir()
     (machine.root / "file").write_text("old")
     return machine

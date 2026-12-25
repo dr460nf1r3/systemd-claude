@@ -191,6 +191,14 @@ in
         print(host.execute("journalctl --boot --no-pager _UID=1000 | grep -v pam_unix | tail -40")[1])
         print(host.execute("coredumpctl info --no-pager kwin_wayland; coredumpctl --machine=test info --no-pager")[1])
 
+    def wait_for_desktop():
+        try:
+            host.wait_until_succeeds(guest("pgrep -f '[p]lasmashell' && test -S $XDG_RUNTIME_DIR/wayland-1"), timeout=120)
+        except Exception:
+            print_logs()
+            raise
+        host.sleep(10)
+
     start_all()
     outside.wait_for_unit("dnsmasq.service")
     outside.wait_for_open_port(80)
@@ -299,12 +307,7 @@ in
 
     with subtest("the desktop runs without a window"):
         host.succeed(alice("systemd-claude desktop --headless test"))
-        try:
-            host.wait_until_succeeds(guest("pgrep -f '[p]lasmashell' && test -S $XDG_RUNTIME_DIR/wayland-1"), timeout=120)
-        except Exception:
-            print_logs()
-            raise
-        host.sleep(10)
+        wait_for_desktop()
         host.succeed(alice("systemd-claude screenshot test headless.png"))
         host.succeed("file /srv/share/headless.png | grep 'PNG image data, 1000 x 700'")
         assert "nothing" in host.succeed(alice("systemd-claude status test"))
@@ -321,15 +324,8 @@ in
 
     with subtest("Plasma runs in a window on the host"):
         host.succeed(alice("systemd-claude desktop test"))
-        try:
-            host.wait_until_succeeds(guest("pgrep -f '[p]lasmashell' && test -S $XDG_RUNTIME_DIR/wayland-1"), timeout=120)
-        except Exception:
-            print_logs()
-            raise
-        host.sleep(10)
+        wait_for_desktop()
         host.succeed(guest("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation >/dev/null"))
-        windows = host.succeed(alice("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation"))
-        print(windows)
 
     with subtest("kwin-mcp drives the desktop"):
         steps = [

@@ -19,8 +19,6 @@ KVM = Path("/dev/kvm")
 BOOT_TIMEOUT = 60
 NIX_STORE = Path("/nix/store")
 GUEST_CLAUDE_CONFIG = "/run/systemd-claude-config"
-
-
 # Docker may only mount sysfs if a complete one is visible, and nspawn hides parts of /sys
 GUEST_SYSFS = "/run/systemd-claude-sysfs"
 
@@ -91,6 +89,8 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         "ResolvConf=off",
         # Docker and Podman in the machine need them
         "SystemCallFilter=@keyring bpf",
+        # Without it, programs with this file capability (btop) do not start, not even as root
+        "Capability=CAP_PERFMON",
         f"Ephemeral={'yes' if machine.ephemeral else 'no'}",
         "",
         "[Files]",
@@ -263,7 +263,7 @@ def start(machine: Machine, program: str) -> None:
 
 def _wait_until_booted(machine: Machine) -> None:
     """The unit is active as soon as the boot begins, sessions need the user manager."""
-    guest = f"--machine={machine.guest_user}@{machine.name}"
+    guest = f"--machine={machine.session}"
     for _ in range(BOOT_TIMEOUT):
         if is_successful("systemctl", guest, "--user", "is-active", "default.target"):
             return

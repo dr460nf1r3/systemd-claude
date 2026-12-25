@@ -5,8 +5,8 @@ import time
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import config, notify
-from systemd_claude.config import Machine
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,7 @@ def test_a_request_shows_a_notification(commands, monkeypatch, tmp_path_factory)
     # The directory of tmp_path is too long for a socket
     monkeypatch.setattr(config, "RUNTIME_DIR", tmp_path_factory.mktemp("n"))
     monkeypatch.setattr(notify.signal, "signal", lambda *_: None)
-    target = Machine(name="test", distro="nixos", image="x", owner="alice")
+    target = make_machine()
     target.exchange.mkdir(parents=True)
     threading.Thread(target=notify.serve, args=[target], daemon=True).start()
     path = target.exchange / notify.SOCKET

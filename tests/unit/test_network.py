@@ -1,11 +1,8 @@
 import pytest
 
+from factory import make_machine
 from systemd_claude import network
 from systemd_claude.config import PRIVATE_NETWORKS, Error, Machine
-
-
-def make_machine(**values) -> Machine:
-    return Machine(name="test", distro="nixos", image="/flake#claude", owner="alice", **values)
 
 
 @pytest.fixture

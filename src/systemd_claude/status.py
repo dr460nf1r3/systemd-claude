@@ -12,7 +12,7 @@ PROC = Path("/proc")
 def find_activity(target: Machine) -> list[str]:
     """Everything that a restart of the machine would interrupt."""
     units = capture_output(
-        "systemctl", f"--machine={target.guest_user}@{target.name}", "--user", "list-units",
+        "systemctl", f"--machine={target.session}", "--user", "list-units",
         "--plain", "--no-legend", "--state=active,activating", "run-*.service", desktop.UNIT,
     ).splitlines()  # fmt: skip
     names = [line.split()[0] for line in units if line.strip()]

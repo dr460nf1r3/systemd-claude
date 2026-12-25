@@ -34,7 +34,7 @@ def apply(machine: Machine) -> None:
     for name, script in find_steps(machine).items():
         checksum = hashlib.sha256(script.encode()).hexdigest()
         status = run(
-            "systemd-run", f"--machine={machine.guest_user}@{machine.name}", "--user",
+            "systemd-run", f"--machine={machine.session}", "--user",
             "--quiet", "--collect", "--wait", "--pipe", "--expand-environment=no",
             "--", "/usr/bin/env", "bash", "-lc", STEP, "bash", name, checksum, script, machine.name,
             check=False, stdin=subprocess.DEVNULL,

@@ -1,23 +1,13 @@
 import tomllib
-from typing import Any
 
 import pytest
 
+from factory import make_machine
 from systemd_claude.config import NETWORK, SLOTS, UID_BASE_MIN, UID_RANGE, Error, Machine
 
 
-def machine(**values) -> Machine:
-    defaults: dict[str, Any] = {
-        "name": "test",
-        "distro": "nixos",
-        "image": "/flake#claude",
-        "owner": "alice",
-    }
-    return Machine(**{**defaults, **values})
-
-
 def test_toml_round_trip():
-    original = machine(
+    original = make_machine(
         shares=["/data/Projects"],
         ports=[27374],
         claude_args=["--model", "opus"],
@@ -29,13 +19,13 @@ def test_toml_round_trip():
 @pytest.mark.parametrize("name", ["", "Test", "1test", "../etc", "a" * 13])
 def test_rejects_names(name):
     with pytest.raises(Error):
-        machine(name=name)
+        make_machine(name=name)
 
 
 @pytest.mark.parametrize("share", ["relative", "/with space", "/with:colon", "/line\nbreak"])
 def test_rejects_shares(share):
     with pytest.raises(Error):
-        machine(shares=[share])
+        make_machine(shares=[share])
 
 
 def test_last_slot_stays_inside_the_ranges():
@@ -44,7 +34,7 @@ def test_last_slot_stays_inside_the_ranges():
 
 
 def test_addresses_share_a_subnet():
-    target = machine()
+    target = make_machine()
     assert target.host_address.ip in target.subnet
     assert target.guest_address.ip in target.subnet
     assert target.host_address != target.guest_address

@@ -7,10 +7,9 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryFile
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from . import (
     completion,
@@ -48,6 +47,11 @@ def as_root(*arguments: str, stdin: str | None = None) -> None:
 def require_user() -> None:
     if os.geteuid() == 0:
         raise Error("run this as your user, it calls sudo where needed")
+
+
+def load_as_user(args: argparse.Namespace) -> Machine:
+    require_user()
+    return config.load_machine(args.name)
 
 
 def require_stopped(target: Machine) -> None:
@@ -152,8 +156,7 @@ def copy_machine(source: Machine, target: Machine, label: str) -> None:
 
 
 def clone(args: argparse.Namespace) -> None:
-    require_user()
-    source = config.load_machine(args.name)
+    source = load_as_user(args)
     if config.find_config(args.new):
         raise Error(f"{args.new} already has a configuration")
     target = replace(source, name=args.new)
@@ -165,8 +168,7 @@ def clone(args: argparse.Namespace) -> None:
 
 
 def update(args: argparse.Namespace) -> int | None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     require_stopped(target)
     if target.ephemeral:
         raise Error(f"{target.name} would lose the update, turn off ephemeral first")
@@ -180,8 +182,7 @@ def update(args: argparse.Namespace) -> int | None:
 
 
 def snapshot(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     label = args.label or snapshots.build_label()
     snapshots.get_path(target, label)
     if label.startswith(snapshots.AUTOMATIC_PREFIX):
@@ -192,13 +193,11 @@ def snapshot(args: argparse.Namespace) -> None:
 
 
 def list_snapshots(args: argparse.Namespace) -> None:
-    require_user()
-    as_root("hook", "snapshots", config.load_machine(args.name).name)
+    as_root("hook", "snapshots", load_as_user(args).name)
 
 
 def restore(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     require_stopped(target)
     question = f"Replace {target.name} with the snapshot {args.label}? Its present state is lost."
     if is_confirmed(args, question):
@@ -206,8 +205,7 @@ def restore(args: argparse.Namespace) -> None:
 
 
 def remove_snapshot(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if is_confirmed(args, f"Delete the snapshot {args.label} of {target.name}?"):
         as_root("hook", "remove-snapshot", target.name, args.label)
 
@@ -231,8 +229,7 @@ def stop(args: argparse.Namespace) -> None:
 
 
 def remove(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if not is_confirmed(args, f"Delete {target.root} and its snapshots? Shares are kept."):
         return
     stop(args)
@@ -240,8 +237,7 @@ def remove(args: argparse.Namespace) -> None:
 
 
 def open_desktop(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if machine.find_render_node(target) is None:
         raise Error(
             "KWin needs a GPU for the desktop, set render_node to its /dev/dri/renderD* path"
@@ -252,16 +248,15 @@ def open_desktop(args: argparse.Namespace) -> None:
     desktop.start(target, headless=args.headless)
 
 
-def load_with_desktop(name: str) -> Machine:
-    target = config.load_machine(name)
+def load_with_desktop(args: argparse.Namespace) -> Machine:
+    target = load_as_user(args)
     if not machine.is_running(target) or not desktop.is_active(target):
         raise Error(f"no desktop, start it with: systemd-claude desktop {target.name}")
     return target
 
 
 def copy_clipboard(args: argparse.Namespace) -> None:
-    require_user()
-    target = load_with_desktop(args.name)
+    target = load_with_desktop(args)
     with TemporaryFile() as types, TemporaryFile() as content:
         if args.direction == "push":
             run("wl-paste", "--list-types", check=False, stdout=types)
@@ -285,10 +280,8 @@ def copy_clipboard(args: argparse.Namespace) -> None:
 
 
 def take_screenshot(args: argparse.Namespace) -> None:
-    require_user()
-    target = load_with_desktop(args.name)
-    now = datetime.now().astimezone()
-    path = args.file or Path(f"{target.name}-{now:%Y%m%d-%H%M%S}.png")
+    target = load_with_desktop(args)
+    path = args.file or Path(f"{target.name}-{snapshots.build_label()}.png")
     with path.open("xb") as file:
         status_code = run_in_guest(
             target, ["bash", "-c", desktop.SCREENSHOT], Path("/"), stdout=file
@@ -319,7 +312,7 @@ def run_in_guest(
         ensure_helper(target, "wayland", "wayland-0")
     terminal = "--pty" if sys.stdin.isatty() and not streams else "--pipe"
     return run(
-        "sudo", "systemd-run", f"--machine={target.guest_user}@{target.name}", "--user",
+        "sudo", "systemd-run", f"--machine={target.session}", "--user",
         "--quiet", "--collect", "--wait", terminal,
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
@@ -337,8 +330,7 @@ def run_in_guest(
 
 
 def run_claude(args: argparse.Namespace) -> int:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if args.arguments[:1] == ["--ephemeral"]:
         find_shared_directory(target)
         if is_background(args.arguments):
@@ -388,8 +380,7 @@ def is_background(arguments: list[str]) -> bool:
 
 
 def manage_jobs(args: argparse.Namespace) -> int:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if args.action and not args.job:
         raise Error(f"{args.action} needs the ID of a job, see: systemd-claude jobs {target.name}")
     command = [args.action, args.job] if args.action else ["agents"]
@@ -399,8 +390,7 @@ def manage_jobs(args: argparse.Namespace) -> int:
 
 
 def shell(args: argparse.Namespace) -> int:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     command = args.arguments or ["bash", "-l"]
     return run_in_guest(target, command, find_shared_directory(target))
 
@@ -453,13 +443,11 @@ def refresh(args: argparse.Namespace) -> None:
 
 
 def show_status(args: argparse.Namespace) -> None:
-    require_user()
-    as_root("hook", "status", config.load_machine(args.name).name)
+    as_root("hook", "status", load_as_user(args).name)
 
 
 def show_logs(args: argparse.Namespace) -> int:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     source = (
         f"--machine={target.name}"
         if machine.is_running(target)
@@ -469,8 +457,7 @@ def show_logs(args: argparse.Namespace) -> int:
 
 
 def show_blocked(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+    target = load_as_user(args)
     if not (target.allow_domains or target.block_domains):
         raise Error(f"{target.name} has neither allow_domains nor block_domains, nothing is logged")
     journal = capture_output(
@@ -509,6 +496,10 @@ def serve_wayland(args: argparse.Namespace) -> None:
     wayland.serve_socket(target.exchange / "wayland-0", target.name)
 
 
+def on_machine(function: Callable[[Machine], None]) -> Command:
+    return lambda args: function(config.load_machine(args.name))
+
+
 HOOKS: dict[str, Command] = {
     "configure": configure,
     "unconfigure": unconfigure,
@@ -516,52 +507,46 @@ HOOKS: dict[str, Command] = {
     "update": lambda args: get_distro(load_built(args)).install(),
     "clone": copy_root,
     "refresh": refresh,
-    "status": lambda args: status.print_status(config.load_machine(args.name)),
+    "status": on_machine(status.print_status),
     "remove": delete,
     "snapshot": lambda args: snapshots.create(config.load_machine(args.name), args.value),
-    "snapshot-update": lambda args: snapshots.create_automatic(config.load_machine(args.name)),
-    "snapshots": lambda args: snapshots.print_list(config.load_machine(args.name)),
+    "snapshot-update": on_machine(snapshots.create_automatic),
+    "snapshots": on_machine(snapshots.print_list),
     "restore": lambda args: snapshots.restore(config.load_machine(args.name), args.value),
     "remove-snapshot": lambda args: snapshots.remove(config.load_machine(args.name), args.value),
-    "prepare": lambda args: machine.prepare(config.load_machine(args.name)),
-    "network": lambda args: network.configure_network(config.load_machine(args.name)),
-    "cleanup": lambda args: machine.cleanup(config.load_machine(args.name)),
+    "prepare": on_machine(machine.prepare),
+    "network": on_machine(network.configure_network),
+    "cleanup": on_machine(machine.cleanup),
     "wayland": serve_wayland,
-    "notify": lambda args: notify.serve(config.load_machine(args.name)),
+    "notify": on_machine(notify.serve),
 }
 
 
 def add_create_options(sub: argparse.ArgumentParser) -> None:
+    def add_list(flag: str, description: str, **options: Any) -> None:
+        sub.add_argument(
+            flag, action="append", default=[], help=f"{description}, repeatable", **options
+        )
+
     sub.add_argument(
         "--image",
         help="<flake>#<nixosConfiguration>, or a Garuda root directory or tar archive, "
         "not needed for machines declared in /etc/systemd-claude",
     )
     sub.add_argument("--distro", choices=DISTRO_NAMES, help="default: guessed from --image")
-    sub.add_argument("--share", action="append", default=[], help="writable directory, repeatable")
-    sub.add_argument(
-        "--share-read-only",
-        action="append",
-        default=[],
-        help="directory that the machine cannot change, repeatable",
-    )
-    sub.add_argument(
+    add_list("--share", "writable directory")
+    add_list("--share-read-only", "directory that the machine cannot change")
+    add_list(
         "--hide",
-        action="append",
-        default=[],
+        "files in the shares that the machine cannot read, such as .env",
         metavar="PATTERN",
-        help="files in the shares that the machine cannot read, such as .env, repeatable",
     )
-    sub.add_argument(
+    add_list(
         "--protect",
-        action="append",
-        default=[],
+        "files in the shares that the machine cannot change, such as .git/hooks",
         metavar="PATTERN",
-        help="files in the shares that the machine cannot change, such as .git/hooks, repeatable",
     )
-    sub.add_argument(
-        "--port", action="append", default=[], type=int, help="host loopback TCP port, repeatable"
-    )
+    add_list("--port", "host loopback TCP port", type=int)
     sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
     sub.add_argument("--window-size", default="1600x900", help="size of the desktop")
     sub.add_argument("--window-scale", default=1.0, type=float, help="scaling of the desktop")
@@ -572,34 +557,14 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--memory", default="", help="limit of RAM, for example 16G or 50%%")
     sub.add_argument("--cpus", default=0, type=int, help="limit of CPU time in cores")
     sub.add_argument("--tasks", default=0, type=int, help="limit of processes and threads")
-    sub.add_argument(
-        "--allow-domain",
-        action="append",
-        default=[],
-        help="reach only these domains and their subdomains, repeatable",
-    )
-    sub.add_argument(
-        "--block-domain",
-        action="append",
-        default=[],
-        help="domain that does not resolve, repeatable",
-    )
-    sub.add_argument(
-        "--allow-network",
-        action="append",
-        default=[],
-        help="IPv4 address or network that is always reachable, repeatable",
-    )
+    add_list("--allow-domain", "reach only these domains and their subdomains")
+    add_list("--block-domain", "domain that does not resolve")
+    add_list("--allow-network", "IPv4 address or network that is always reachable")
     sub.add_argument("--guest-user", default="claude")
-    sub.add_argument(
-        "--claude-config",
-        action="append",
-        default=[],
-        help="entry of ~/.claude to share read-only, such as skills or CLAUDE.md, repeatable",
+    add_list(
+        "--claude-config", "entry of ~/.claude to share read-only, such as skills or CLAUDE.md"
     )
-    sub.add_argument(
-        "--package", action="append", default=[], help="package to install, repeatable"
-    )
+    add_list("--package", "package to install")
     sub.add_argument(
         "--setup", type=Path, metavar="FILE", help="Bash script that sets up the machine once"
     )
@@ -635,9 +600,13 @@ def build_parser() -> argparse.ArgumentParser:
     main_parser = argparse.ArgumentParser(prog="systemd-claude")
     commands = main_parser.add_subparsers(required=True, metavar="command")
 
-    def command(name: str, function: Command, description: str) -> argparse.ArgumentParser:
+    def add(name: str, function: Command, description: str) -> argparse.ArgumentParser:
         sub = commands.add_parser(name, help=description, description=description)
         sub.set_defaults(function=function)
+        return sub
+
+    def command(name: str, function: Command, description: str) -> argparse.ArgumentParser:
+        sub = add(name, function, description)
         sub.add_argument("name")
         return sub
 
@@ -676,15 +645,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = command("shell", shell, "run a shell or a command in the current directory")
     sub.add_argument("arguments", nargs=argparse.REMAINDER)
 
-    sub = commands.add_parser("list", help="list machines", description="list machines")
-    sub.set_defaults(function=list_machines)
-    description = "check whether this host can run machines"
-    sub = commands.add_parser("doctor", help=description, description=description)
-    sub.set_defaults(function=check_host)
-    description = "print the completion script for a shell"
-    sub = commands.add_parser("completion", help=description, description=description)
+    add("list", list_machines, "list machines")
+    add("doctor", check_host, "check whether this host can run machines")
+    sub = add("completion", completion.print_script, "print the completion script for a shell")
     sub.add_argument("shell", choices=completion.SHELLS)
-    sub.set_defaults(function=completion.print_script)
 
     sub = commands.add_parser("hook")
     sub.add_argument("action", choices=HOOKS)

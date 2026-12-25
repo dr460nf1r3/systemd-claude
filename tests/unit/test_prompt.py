@@ -1,14 +1,12 @@
-from typing import Any
-
 import pytest
 
-from systemd_claude.config import DISTRO_NAMES, Machine
+from factory import make_machine
+from systemd_claude.config import DISTRO_NAMES
 from systemd_claude.prompt import render_prompt
 
 
 def render(**values) -> str:
-    defaults: dict[str, Any] = {"distro": "nixos", "image": "/infra#claude", "owner": "alice"}
-    return render_prompt(Machine(name="test", **{**defaults, **values}))
+    return render_prompt(make_machine(**values))
 
 
 @pytest.mark.parametrize("distro", DISTRO_NAMES)

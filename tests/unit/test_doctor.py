@@ -1,5 +1,6 @@
+from factory import make_machine
 from systemd_claude import doctor, machine, wayland
-from systemd_claude.config import Error, Machine
+from systemd_claude.config import Error
 
 
 def test_missing_programs_are_problems(host, commands, monkeypatch, capsys):
@@ -27,9 +28,6 @@ def test_optional_features_are_notes(host, commands, monkeypatch, capsys):
 
 
 def test_a_missing_share_is_a_problem(host, commands):
-    target = Machine(
-        name="test", distro="nixos", image="x", owner="alice",
-        shares=[str(host / "missing")], render_node="none",
-    )  # fmt: skip
+    target = make_machine(shares=[str(host / "missing")], render_node="none")
     results = list(doctor._check_machine(target))
     assert [result.state for result in results] == ["problem"]

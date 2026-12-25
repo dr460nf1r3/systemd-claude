@@ -3,7 +3,7 @@ import pwd
 import re
 import tomllib
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from ipaddress import IPv4Interface, IPv4Network
 from pathlib import Path
 
@@ -176,6 +176,11 @@ class Machine:
         return self.exchange / "desktop.env"
 
     @property
+    def session(self) -> str:
+        """The session of the guest user, as --machine expects it."""
+        return f"{self.guest_user}@{self.name}"
+
+    @property
     def unit(self) -> str:
         return f"systemd-nspawn@{self.name}.service"
 
@@ -187,36 +192,9 @@ class Machine:
             raise Error(f"no user {self.owner!r} on this host") from error
 
     def to_toml(self) -> str:
-        values = {
-            "distro": self.distro,
-            "image": self.image,
-            "owner": self.owner,
-            "guest_user": self.guest_user,
-            "shares": self.shares,
-            "read_only_shares": self.read_only_shares,
-            "hidden_files": self.hidden_files,
-            "read_only_files": self.read_only_files,
-            "share_gids": self.share_gids,
-            "ports": self.ports,
-            "allow_domains": self.allow_domains,
-            "block_domains": self.block_domains,
-            "allow_networks": self.allow_networks,
-            "block_networks": self.block_networks,
-            "render_node": self.render_node,
-            "window_size": self.window_size,
-            "window_scale": self.window_scale,
-            "kvm": self.kvm,
-            "ephemeral": self.ephemeral,
-            "memory": self.memory,
-            "cpus": self.cpus,
-            "tasks": self.tasks,
-            "notifications": self.notifications,
-            "claude_args": self.claude_args,
-            "claude_config": self.claude_config,
-            "packages": self.packages,
-            "setup": self.setup,
-            "prompt": self.prompt,
-        }
+        values = asdict(self)
+        # The name of the file
+        del values["name"]
         # JSON strings, integers, booleans and arrays of them are valid TOML, but not the
         # surrogate pairs that JSON escapes emoji with
         return "".join(

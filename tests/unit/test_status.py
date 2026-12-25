@@ -1,10 +1,11 @@
+from factory import make_machine
 from systemd_claude import status
 from systemd_claude.config import Machine
 
 
 def test_background_jobs_are_found_by_user_and_name(host, monkeypatch):
     monkeypatch.setattr(status, "PROC", host)
-    target = Machine(name="test", distro="nixos", image="x", owner="alice")
+    target = make_machine()
     monkeypatch.setattr(Machine, "uid_base", (host.stat().st_uid - 1000))
     process = host / "42"
     process.mkdir()
@@ -17,7 +18,7 @@ def test_background_jobs_are_found_by_user_and_name(host, monkeypatch):
 
 
 def test_status_names_what_is_active(host, commands, capsys):
-    target = Machine(name="test", distro="nixos", image="x", owner="alice", ports=[8123])
+    target = make_machine(ports=[8123])
     commands.outputs["systemctl"] = "systemd-claude-desktop.service loaded active running x\n"
     status.print_status(target)
     output = capsys.readouterr().out

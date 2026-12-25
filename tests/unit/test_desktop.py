@@ -2,15 +2,14 @@ from io import BytesIO
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import desktop
 from systemd_claude.config import Error, Machine
 
 
 @pytest.fixture
 def target(host) -> Machine:
-    machine = Machine(
-        name="test", distro="nixos", image="x", owner="alice", window_size="800x600", window_scale=2
-    )
+    machine = make_machine(window_size="800x600", window_scale=2)
     machine.exchange.mkdir(parents=True)
     return machine
 
@@ -41,7 +40,7 @@ def test_an_open_window_is_kept(target, commands):
 @pytest.mark.parametrize("values", [{"window_size": "big"}, {"window_scale": 9}])
 def test_rejects_windows(values):
     with pytest.raises(Error, match="window_"):
-        Machine(name="test", distro="nixos", image="x", owner="alice", **values)
+        make_machine(**values)
 
 
 def test_text_is_preferred_in_the_clipboard():

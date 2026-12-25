@@ -1,8 +1,8 @@
 import sys
-from typing import Any
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import cli, config, rootfs
 from systemd_claude.config import Machine
 
@@ -23,8 +23,7 @@ def call(host, commands, monkeypatch):
 
 
 def declare(name="test", **values) -> Machine:
-    defaults: dict[str, Any] = {"distro": "nixos", "image": "/infra#claude", "owner": "alice"}
-    target = Machine(name=name, **{**defaults, **values})
+    target = make_machine(name, **values)
     (config.DECLARED_DIR / f"{name}.toml").write_text(target.to_toml())
     return target
 

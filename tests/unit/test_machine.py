@@ -2,12 +2,9 @@ from dataclasses import replace
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import machine
 from systemd_claude.config import Error, Machine
-
-
-def make_machine(**values) -> Machine:
-    return Machine(name="test", distro="nixos", image="/flake#claude", owner="alice", **values)
 
 
 @pytest.fixture
@@ -85,6 +82,7 @@ def test_start_writes_units_before_starting(units, owner, commands):
     dropin = units / "units/systemd-nspawn@test.service.d/50-systemd-claude.conf"
     assert "ExecStartPre=/bin/systemd-claude hook prepare test" in dropin.read_text()
     assert "PrivateUsersOwnership=map" in (units / "nspawn/test.nspawn").read_text()
+    assert "Capability=CAP_PERFMON\n" in (units / "nspawn/test.nspawn").read_text()
     assert "127.0.0.1:8123" in (units / "units/systemd-claude-test-port-8123.service").read_text()
     assert commands.lines()[-4:] == [
         "systemctl daemon-reload",

@@ -21,7 +21,7 @@ default-groups = ["dev"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src"]
+src = ["src", "tests/unit"]
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -67,7 +67,7 @@ error-on-warning = true
 
 [tool.ty.environment]
 python-version = "3.11"
-root = ["src"]
+root = ["src", "tests/unit"]
 
 [tool.ty.rules]
 possibly-unresolved-reference = "error"

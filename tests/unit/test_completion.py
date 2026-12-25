@@ -2,6 +2,7 @@ from importlib import resources
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import config
 from systemd_claude.cli import build_parser
 from systemd_claude.completion import SHELLS, find_candidates
@@ -9,7 +10,7 @@ from systemd_claude.completion import SHELLS, find_candidates
 
 @pytest.fixture
 def complete(host):
-    machine = config.Machine(name="garden", distro="nixos", image="x", owner="alice")
+    machine = make_machine("garden")
     (config.DECLARED_DIR / "garden.toml").write_text(machine.to_toml())
     return lambda *words: find_candidates(build_parser(), list(words))
 

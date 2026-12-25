@@ -51,4 +51,4 @@ def start(machine: Machine, *, headless: bool) -> None:
 
 
 def _get_systemctl(machine: Machine) -> tuple[str, ...]:
-    return ("systemctl", f"--machine={machine.guest_user}@{machine.name}", "--user")
+    return ("systemctl", f"--machine={machine.session}", "--user")

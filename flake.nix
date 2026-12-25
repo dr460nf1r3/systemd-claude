@@ -50,14 +50,7 @@
           src = ./.;
           package = pkgs.prek;
           hooks = {
-            commitizen = {
-              enable = true;
-              # nixpkgs 2026-12: 4.19.4 wants deprecated <2, and its snapshot tests fail on pytest 9.2
-              package = pkgs.commitizen.overridePythonAttrs (old: {
-                pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "deprecated" ];
-                disabledTests = (old.disabledTests or [ ]) ++ [ "test_breaking_change_content_v1_beta" ];
-              });
-            };
+            convco.enable = true;
             treefmt = {
               enable = true;
               package = self.formatter.${pkgs.stdenv.hostPlatform.system};

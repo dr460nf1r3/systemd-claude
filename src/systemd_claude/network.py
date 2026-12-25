@@ -17,11 +17,7 @@ def get_dns_unit(machine: Machine) -> str:
     return f"systemd-claude-{machine.name}-dns.service"
 
 
-def _get_chain(machine: Machine) -> str:
-    return f"systemd-claude-{machine.name}"
-
-
-def _get_ipset(machine: Machine) -> str:
+def _get_filter_name(machine: Machine) -> str:
     return f"systemd-claude-{machine.name}"
 
 
@@ -38,7 +34,7 @@ def _build_filter(machine: Machine) -> list[Rule]:
     rules += [("-p", proto, "--dport", "53", *reject) for proto in ("udp", "tcp")]
     rules.append(("-p", "tcp", "--dport", "853", *reject))
     if machine.allow_domains:
-        rules.append(("-m", "set", "--match-set", _get_ipset(machine), "dst", "-j", "ACCEPT"))
+        rules.append(("-m", "set", "--match-set", _get_filter_name(machine), "dst", "-j", "ACCEPT"))
         rules.append(reject)
     else:
         rules.append(("-j", "ACCEPT"))
@@ -57,7 +53,7 @@ def _build_jumps(machine: Machine) -> list[tuple[str, str, Rule]]:
             ("-s", str(machine.subnet), "!", "-o", interface, "-j", "MASQUERADE"),
         ),
         # Accepted explicitly because Docker sets the FORWARD policy to DROP
-        ("filter", "FORWARD", ("-i", interface, "-j", _get_chain(machine))),
+        ("filter", "FORWARD", ("-i", interface, "-j", _get_filter_name(machine))),
         ("filter", "FORWARD", ("-o", interface, *replies)),
         ("filter", "INPUT", ("-i", interface, *replies)),
         ("filter", "INPUT", ("-p", "udp", *dns)),
@@ -77,10 +73,10 @@ def configure_network(machine: Machine) -> None:
 
     remove_rules(machine)
     if machine.allow_domains:
-        run("ipset", "create", _get_ipset(machine), "hash:ip")
-    run("iptables", "-w", "-N", _get_chain(machine))
+        run("ipset", "create", _get_filter_name(machine), "hash:ip")
+    run("iptables", "-w", "-N", _get_filter_name(machine))
     for rule in _build_filter(machine):
-        run("iptables", "-w", "-A", _get_chain(machine), *rule)
+        run("iptables", "-w", "-A", _get_filter_name(machine), *rule)
     for table, chain, rule in reversed(_build_jumps(machine)):
         run("iptables", "-w", "-t", table, "-I", chain, *rule)
     run("systemctl", "restart", get_dns_unit(machine))
@@ -91,9 +87,9 @@ def remove_rules(machine: Machine) -> None:
     for table, chain, rule in _build_jumps(machine):
         while is_successful("iptables", "-w", "-t", table, "-D", chain, *rule):
             pass
-    is_successful("iptables", "-w", "-F", _get_chain(machine))
-    is_successful("iptables", "-w", "-X", _get_chain(machine))
-    is_successful("ipset", "destroy", _get_ipset(machine))
+    is_successful("iptables", "-w", "-F", _get_filter_name(machine))
+    is_successful("iptables", "-w", "-X", _get_filter_name(machine))
+    is_successful("ipset", "destroy", _get_filter_name(machine))
 
 
 def _read_resolv_conf(key: str) -> list[str]:
@@ -125,7 +121,7 @@ def render_dns_unit(machine: Machine) -> str:
         # Without a server for all other names, dnsmasq refuses them
         options.append("--no-resolv")
         options += [f"--server=/{domains}/{server}" for server in servers]
-        options.append(f"--ipset=/{domains}/{_get_ipset(machine)}")
+        options.append(f"--ipset=/{domains}/{_get_filter_name(machine)}")
     lines = " \\\n  ".join([dnsmasq, *options])
     return f"[Unit]\nDescription=Name server of {machine.name}\n\n[Service]\nExecStart={lines}\n"
 

@@ -81,17 +81,6 @@ All shares are searched on every start. This takes longer for directories with m
 
 `memory`, `cpus` and `tasks` limit the machine as a whole, so that a large build cannot slow down the host. An empty value or 0 means no limit. If the machine reaches the memory limit, the kernel kills a process in it. Programs in the machine still see all cores and the full RAM of the host, so a build may start more jobs than the limit has room for.
 
-## Example
-
-```toml
-distro = "garuda"
-image = "/home/alice/image-builder/mkosi.output/garuda-nspawn-mokka"
-owner = "alice"
-shares = ["/home/alice/projects"]
-ports = [8080]
-kvm = true
-```
-
 ## Packages and setup script
 
 `packages` lists the packages that the machine needs, and `setup` is a Bash script for everything else:
@@ -112,6 +101,17 @@ Both are applied after the first start, and again after they have changed. The p
 The script runs as `guest_user` and can use _sudo_. It has to work when it runs a second time. If a command fails, the script stops, a warning is shown and the script is repeated at the next start. The machine can be used in the meantime.
 
 A machine with `ephemeral` loses the installed files when it stops, so both are applied at every start.
+
+## Example
+
+```toml
+distro = "garuda"
+image = "/home/alice/image-builder/mkosi.output/garuda-nspawn-mokka"
+owner = "alice"
+shares = ["/home/alice/projects"]
+ports = [8080]
+kvm = true
+```
 
 ## Command line options
 

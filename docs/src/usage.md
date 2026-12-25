@@ -96,7 +96,7 @@ Directories in `read_only_shares` can be read, but not changed. Root in the mach
 
 ## Docker
 
-Docker works in the machine. On NixOS, enable `virtualisation.docker.enable` in its configuration. Containers with `--privileged` are untested.
+Docker works in the machine. On NixOS, enable `virtualisation.docker.enable` in its configuration.
 
 Images are stored with the _overlayfs_ snapshotter of containerd. On NixOS, this is set in the default configuration. Docker 29 and later also use it on other distributions, unless an older installation was upgraded.
 
