@@ -28,6 +28,12 @@ def is_running(machine: Machine) -> bool:
     return is_successful("systemctl", "is-active", "--quiet", machine.unit)
 
 
+def is_outdated(machine: Machine) -> bool:
+    if not (is_running(machine) and machine.applied_config.exists()):
+        return False
+    return machine.applied_config.read_text() != machine.to_toml()
+
+
 def find_render_node(machine: Machine) -> Path | None:
     if machine.render_node == "none":
         return None
@@ -228,6 +234,7 @@ def start(machine: Machine, program: str) -> None:
 
     devices = find_devices(machine)
     _make_runtime(machine)
+    machine.applied_config.write_text(machine.to_toml())
     sockets = _write_ports(machine)
     NSPAWN_DIR.mkdir(parents=True, exist_ok=True)
     (NSPAWN_DIR / f"{machine.name}.nspawn").write_text(render_nspawn_config(machine, devices))
@@ -258,12 +265,12 @@ def _wait_until_booted(machine: Machine) -> None:
 
 def stop(machine: Machine) -> None:
     run("systemctl", "stop", machine.unit)
-    names = [f"systemd-claude-{machine.name}-port-{port}" for port in machine.ports]
-    units = [f"{name}.{suffix}" for name in names for suffix in ("socket", "service")]
+    # The ports in the configuration may have changed since the start
+    units = sorted(UNIT_DIR.glob(f"systemd-claude-{machine.name}-port-*"))
     if units:
-        run("systemctl", "stop", *units, check=False)
+        run("systemctl", "stop", *(unit.name for unit in units), check=False)
     for unit in units:
-        (UNIT_DIR / unit).unlink(missing_ok=True)
+        unit.unlink()
     (NSPAWN_DIR / f"{machine.name}.nspawn").unlink(missing_ok=True)
     (UNIT_DIR / network.get_dns_unit(machine)).unlink(missing_ok=True)
     shutil.rmtree(UNIT_DIR / f"{machine.unit}.d", ignore_errors=True)
@@ -290,7 +297,8 @@ def prepare(machine: Machine) -> None:
 
 def cleanup(machine: Machine) -> None:
     network.remove_rules(machine)
-    targets = [target for _, target in find_mounts(machine)]
+    # The mounts in the configuration may have changed since the start
+    targets = [*machine.runtime.glob("shares/*"), *machine.runtime.glob("claude/*")]
     for target in (*targets, machine.runtime / "sysfs"):
         while os.path.ismount(target):
             run("umount", target)

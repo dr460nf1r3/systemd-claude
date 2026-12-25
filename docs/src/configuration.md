@@ -2,7 +2,7 @@
 
 Every machine has a TOML file. Machines that the NixOS module declares are in `/etc/systemd-claude/<name>.toml`, machines created with `--image` are in `/var/lib/systemd-claude/<name>.toml`. A file in `/etc/systemd-claude/` takes precedence.
 
-Changes apply when the machine is started the next time. Do not edit the files in `/etc/systemd-claude/` on NixOS. Use the [NixOS options](./options.md) instead, which have the same names.
+A changed configuration applies after a restart of the machine. `run`, `shell` and `desktop` restart it on their own if nothing is active in it. Otherwise they print a note and keep the machine as it is. A session, an open desktop and background jobs of Claude Code count as active. Do not edit the files in `/etc/systemd-claude/` on NixOS. Use the [NixOS options](./options.md) instead, which have the same names.
 
 The name of a machine consists of up to 12 lowercase letters, digits and hyphens, and starts with a letter.
 

@@ -7,13 +7,11 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import config, machine, network, rootfs, snapshots, wayland
+from . import config, machine, network, rootfs, snapshots, status, wayland
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
 from .prompt import render_prompt
 from .run import capture_output, is_successful, run
-
-GUEST_DESKTOP = "systemd-claude-desktop.service"
 
 Command = Callable[[argparse.Namespace], int | None]
 
@@ -50,6 +48,8 @@ def get_wayland_unit(target: Machine) -> str:
 def ensure_started(target: Machine) -> None:
     if not machine.is_running(target):
         as_root("start", target.name)
+    elif machine.is_outdated(target):
+        as_root("hook", "refresh", target.name)
 
 
 def ensure_socket(target: Machine) -> None:
@@ -211,7 +211,7 @@ def desktop(args: argparse.Namespace) -> None:
     ensure_started(target)
     ensure_socket(target)
     run("sudo", "systemctl", f"--machine={target.guest_user}@{target.name}", "--user",
-        "start", GUEST_DESKTOP)  # fmt: skip
+        "start", status.DESKTOP_UNIT)  # fmt: skip
 
 
 def find_shared_directory(target: Machine) -> Path:
@@ -285,6 +285,39 @@ def unconfigure(args: argparse.Namespace) -> None:
     (config.CREATED_DIR / f"{args.name}.toml").unlink(missing_ok=True)
 
 
+def refresh(args: argparse.Namespace) -> None:
+    """Restarts a machine whose configuration has changed, if nothing runs in it."""
+    target = config.load_machine(args.name)
+    if not machine.is_outdated(target):
+        return
+    if activity := status.find_activity(target):
+        print(
+            f"{target.name}: the configuration has changed, but {' and '.join(activity)} "
+            f"would be interrupted. It applies at the next run after they have ended, "
+            f"or with: systemd-claude stop {target.name}"
+        )
+        return
+    print(f"{target.name}: the configuration has changed, restarting")
+    machine.stop(target)
+    machine.start(target, find_program())
+
+
+def show_status(args: argparse.Namespace) -> None:
+    require_user()
+    as_root("hook", "status", config.load_machine(args.name).name)
+
+
+def show_logs(args: argparse.Namespace) -> int:
+    require_user()
+    target = config.load_machine(args.name)
+    source = (
+        f"--machine={target.name}"
+        if machine.is_running(target)
+        else f"--directory={target.root}/var/log/journal"
+    )
+    return run("sudo", "journalctl", source, *args.arguments, check=False).returncode
+
+
 def copy_root(args: argparse.Namespace) -> None:
     target = config.load_machine(args.name)
     if target.root.exists():
@@ -313,6 +346,8 @@ HOOKS: dict[str, Command] = {
     "create": lambda args: rootfs.create(load_built(args)),
     "update": lambda args: get_distro(load_built(args)).install(),
     "clone": copy_root,
+    "refresh": refresh,
+    "status": lambda args: status.print_status(config.load_machine(args.name)),
     "remove": delete,
     "snapshot": lambda args: snapshots.create(config.load_machine(args.name), args.value),
     "snapshot-update": lambda args: snapshots.create_automatic(config.load_machine(args.name)),
@@ -407,6 +442,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = command("remove-snapshot", remove_snapshot, "delete a snapshot")
     sub.add_argument("label")
     sub.add_argument("--yes", action="store_true", help="do not ask")
+
+    command("status", show_status, "show the state of a machine and what runs in it")
+    sub = command("logs", show_logs, "show the journal of a machine")
+    sub.add_argument("arguments", nargs=argparse.REMAINDER, help="options of journalctl")
 
     sub = command("remove", remove, "delete a machine")
     sub.add_argument("--yes", action="store_true", help="do not ask")

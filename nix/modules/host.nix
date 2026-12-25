@@ -199,6 +199,22 @@ in
   config = lib.mkIf cfg.enable {
     programs.systemd-claude.machines = lib.mkIf cfg.defaultMachine { claude = { }; };
 
+    # Restarts running machines with a changed configuration, unless something is active in them
+    systemd.services.systemd-claude-refresh = lib.mkIf (cfg.machines != { }) {
+      description = "Apply changed configurations of Claude Code machines";
+      wantedBy = [ "multi-user.target" ];
+      restartTriggers = map (name: config.environment.etc."systemd-claude/${name}.toml".source) (
+        lib.attrNames cfg.machines
+      );
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = map (name: "${lib.getExe cfg.package} hook refresh ${name}") (
+          lib.attrNames cfg.machines
+        );
+      };
+    };
+
     environment = {
       systemPackages = [ cfg.package ];
 

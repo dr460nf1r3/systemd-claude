@@ -4,7 +4,7 @@ The default configuration contains Plasma, Claude Code, kwin-mcp and Git. It is 
 
 ## Declared machine
 
-If you use the [NixOS module](./installation.md#nixos), the machine `claude` is declared by default. It is installed when it is started for the first time, which takes longer than a normal start. If its configuration has changed, the new system is installed on the next start.
+If you use the [NixOS module](./installation.md#nixos), the machine `claude` is declared by default. It is installed when it is started for the first time, which takes longer than a normal start. If its configuration has changed, a running machine is restarted with the new system while the host switches to it. A machine with an active session or an open desktop is left alone. It is restarted at the next run after they have ended.
 
 Add NixOS modules to adjust the default configuration:
 

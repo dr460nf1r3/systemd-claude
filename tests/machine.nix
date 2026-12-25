@@ -280,6 +280,21 @@ in
         assert "Accessibility: on" in output
         host.succeed("test -e /srv/share/typed")
 
+    with subtest("status and logs"):
+        output = host.succeed(alice("systemd-claude status test"))
+        assert "the desktop" in output and "/srv/docs" in output, output
+        host.succeed(alice("systemd-claude logs test --lines=1"))
+
+    with subtest("a changed configuration waits for the desktop"):
+        config = host.succeed("cat /etc/systemd-claude/test.toml").replace("cpus = 7", "cpus = 6")
+        host.succeed(f"rm /etc/systemd-claude/test.toml && echo {shlex.quote(config)} > /etc/systemd-claude/test.toml")
+        host.succeed("systemctl restart systemd-claude-refresh")
+        assert "CPUQuotaPerSecUSec=7s" in host.succeed("systemctl show systemd-nspawn@test --property=CPUQuotaPerSecUSec")
+        host.succeed("systemctl --machine=claude@test --user stop systemd-claude-desktop")
+        host.wait_until_succeeds("systemctl restart systemd-claude-refresh && "
+            "systemctl show systemd-nspawn@test --property=CPUQuotaPerSecUSec | grep 6s", timeout=90)
+        host.succeed(guest("true"))
+
     with subtest("stop cleans up"):
         host.succeed(alice("systemd-claude stop test"))
         host.fail("mountpoint -q /run/systemd-claude/test/shares/0")

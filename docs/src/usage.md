@@ -112,6 +112,8 @@ The new machine is not declared in the NixOS module. Its configuration is in `/v
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
 | `systemd-claude start <name>`                   | starts a machine and waits until it has booted                                      |
+| `systemd-claude status <name>`                  | shows the state of a machine                                                        |
+| `systemd-claude logs <name> [options]`          | shows the journal of a machine                                                      |
 | `systemd-claude stop <name>`                    | stops a machine                                                                     |
 | `systemd-claude update <name>`                  | takes a snapshot of a stopped machine and updates it                                |
 | `systemd-claude snapshot <name> [label]`        | takes a snapshot of a stopped machine                                               |
@@ -123,3 +125,9 @@ The new machine is not declared in the NixOS module. Its configuration is in `/v
 | `systemd-claude list`                           | lists the machines                                                                  |
 
 `machinectl` and `journalctl --machine=<name>` work as with any other nspawn machine.
+
+## State and logs
+
+`systemd-claude status claude` shows what is active in the machine, its address, shares, snapshots and disk space. The value of the disk space includes data that snapshots share with the machine.
+
+`systemd-claude logs claude` shows the journal of the machine, also after it has stopped. Options of `journalctl(1)` can be added, for example `systemd-claude logs claude --boot --priority=err`.

@@ -142,6 +142,11 @@ class Machine:
         return self.runtime / "exchange"
 
     @property
+    def applied_config(self) -> Path:
+        """The configuration that the machine was started with."""
+        return self.runtime / "applied.toml"
+
+    @property
     def unit(self) -> str:
         return f"systemd-nspawn@{self.name}.service"
 

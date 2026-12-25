@@ -209,3 +209,47 @@ def test_clone_gets_a_new_machine_id(call, commands):
     assert "already exists" in call("hook", "clone", "copy", "test@")
     rootfs.reset_identity(copy.root)
     assert (copy.root / "etc/machine-id").read_text() == ""
+
+
+@pytest.fixture
+def outdated(call, commands):
+    target = declare()
+    target.runtime.mkdir()
+    target.applied_config.write_text("changed")
+    return target
+
+
+def test_run_applies_a_changed_configuration(call, commands, outdated):
+    call("start", "test")
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook refresh test"
+
+
+def test_refresh_restarts_an_idle_machine(call, commands, outdated, monkeypatch):
+    steps = []
+    monkeypatch.setattr(cli.machine, "stop", lambda _target: steps.append("stop"))
+    monkeypatch.setattr(cli.machine, "start", lambda _target, _program: steps.append("start"))
+    monkeypatch.setattr(cli.status, "find_activity", lambda _target: [])
+    assert call("hook", "refresh", "test") is None
+    assert steps == ["stop", "start"]
+
+
+def test_refresh_does_not_interrupt_sessions(call, commands, outdated, capsys):
+    commands.outputs["systemctl"] = "run-u1.service loaded active running x\n"
+    assert call("hook", "refresh", "test") is None
+    assert "1 session(s) would be interrupted" in capsys.readouterr().out
+    assert not any("systemctl stop" in line for line in commands.lines())
+
+
+def test_refresh_ignores_an_unchanged_machine(call, commands, outdated):
+    outdated.applied_config.write_text(outdated.to_toml())
+    assert call("hook", "refresh", "test") is None
+    assert commands.lines() == ["systemctl is-active --quiet systemd-nspawn@test.service"]
+
+
+def test_logs_of_a_stopped_machine_come_from_its_files(call, commands):
+    target = declare()
+    call("logs", "test", "--boot")
+    assert commands.lines()[-1] == "sudo journalctl --machine=test --boot"
+    commands.failing.append("is-active")
+    call("logs", "test")
+    assert commands.lines()[-1] == f"sudo journalctl --directory={target.root}/var/log/journal"
