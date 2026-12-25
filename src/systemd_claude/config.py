@@ -58,6 +58,7 @@ class Machine:
     block_networks: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     render_node: str = "auto"
     kvm: bool = False
+    ephemeral: bool = False
     memory: str = ""
     cpus: int = 0
     tasks: int = 0
@@ -173,6 +174,7 @@ class Machine:
             "block_networks": self.block_networks,
             "render_node": self.render_node,
             "kvm": self.kvm,
+            "ephemeral": self.ephemeral,
             "memory": self.memory,
             "cpus": self.cpus,
             "tasks": self.tasks,

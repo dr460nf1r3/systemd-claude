@@ -9,6 +9,7 @@ def render_prompt(machine: Machine) -> str:
         f"You run in the systemd-nspawn machine {machine.name!r}, not on the user's host.",
         "sudo works without a password. You may install packages and change the system.",
         get_distro(machine).prompt,
+        *_describe_lifetime(machine),
         _describe_shares(machine),
         *_describe_claude_config(machine),
         _describe_desktop(machine),
@@ -18,6 +19,12 @@ def render_prompt(machine: Machine) -> str:
     ]
     text = "# Environment of this machine\n\n" + "\n".join(f"- {fact}" for fact in facts)
     return f"{text}\n\n{machine.prompt.strip()}" if machine.prompt.strip() else text
+
+
+def _describe_lifetime(machine: Machine) -> list[str]:
+    if not machine.ephemeral:
+        return []
+    return ["This machine is temporary. Everything outside of the shares is lost when it stops."]
 
 
 def _describe_shares(machine: Machine) -> str:

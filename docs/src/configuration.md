@@ -24,6 +24,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `block_networks`   | private networks | IPv4 networks that are not reachable                                         |
 | `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`    |
 | `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests       |
+| `ephemeral`        | `false`          | whether all changes are lost when the machine stops                          |
 | `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                 |
 | `cpus`             | `0`              | limit of CPU time in cores                                                   |
 | `tasks`            | `0`              | limit of processes and threads                                               |
@@ -78,6 +79,7 @@ kvm = true
 | `--port`            | `ports`            |
 | `--render-node`     | `render_node`      |
 | `--kvm`             | `kvm`              |
+| `--ephemeral`       | `ephemeral`        |
 | `--memory`          | `memory`           |
 | `--cpus`            | `cpus`             |
 | `--tasks`           | `tasks`            |

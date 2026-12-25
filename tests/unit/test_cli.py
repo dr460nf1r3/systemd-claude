@@ -253,3 +253,29 @@ def test_logs_of_a_stopped_machine_come_from_its_files(call, commands):
     commands.failing.append("is-active")
     call("logs", "test")
     assert commands.lines()[-1] == f"sudo journalctl --directory={target.root}/var/log/journal"
+
+
+def test_ephemeral_run_deletes_the_copy(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.secrets, "token_hex", lambda _size: "abcdef")
+    monkeypatch.setattr(cli.signal, "signal", lambda *_: None)
+    commands.failing.append("--mcp-config")
+    assert call("run", "test", "--ephemeral", "--resume") == 1
+    root = [line for line in commands.lines() if line.startswith("sudo /bin/systemd-claude")]
+    assert root == [
+        "sudo /bin/systemd-claude hook configure tmp-abcdef",
+        "sudo /bin/systemd-claude hook clone tmp-abcdef test@",
+        "sudo /bin/systemd-claude stop tmp-abcdef",
+        "sudo /bin/systemd-claude hook remove tmp-abcdef",
+    ]
+    claude = next(argv for argv in commands.calls if "claude" in argv)
+    assert "--machine=claude@tmp-abcdef" in claude
+    assert claude[-1] == "--resume"
+    assert "--ephemeral" not in claude
+
+
+def test_ephemeral_machines_are_not_updated(call, commands):
+    declare(ephemeral=True)
+    commands.failing.append("is-active")
+    assert "would lose the update" in call("update", "test")

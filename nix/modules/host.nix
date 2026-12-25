@@ -119,6 +119,15 @@ let
           description = "Whether the machine can use KVM of the host (`/dev/kvm`), for example for QEMU.";
         };
 
+        ephemeral = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Whether all changes outside of the shares are lost when the machine stops,
+            including the login of Claude Code if it is newer than this setting.
+          '';
+        };
+
         memory = mkOption {
           type = types.str;
           default = "";

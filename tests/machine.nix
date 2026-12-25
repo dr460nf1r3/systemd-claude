@@ -247,6 +247,8 @@ in
     with subtest("tools"):
         host.succeed(guest("claude --version"))
         host.succeed(alice("systemd-claude run test --version"))
+        host.succeed(alice("systemd-claude run test --ephemeral --version"))
+        host.fail("ls -d /var/lib/machines/tmp-* /var/lib/systemd-claude/tmp-*")
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
         host.succeed(guest("command -v kwin-mcp"))
 
@@ -316,6 +318,11 @@ in
         host.succeed(alice("systemd-claude clone test copy --snapshot before"))
         host.succeed(alice("systemd-claude start copy"))
         host.succeed(alice("systemd-claude shell copy cat /home/claude/nested/file"))
+        host.succeed("sed -i 's/^ephemeral = false/ephemeral = true/' /var/lib/systemd-claude/copy.toml")
+        host.succeed(alice("systemd-claude shell copy true"))
+        host.succeed(alice("systemd-claude shell copy touch /home/claude/lost"))
+        host.succeed(alice("systemd-claude stop copy && systemd-claude start copy"))
+        host.fail(alice("systemd-claude shell copy test -e /home/claude/lost"))
         host.succeed(alice("systemd-claude remove --yes copy"))
         host.succeed(alice("systemd-claude remove-snapshot --yes test before"))
         host.fail("test -e /var/lib/machines/test@before")

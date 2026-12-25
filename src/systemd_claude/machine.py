@@ -90,6 +90,7 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         "ResolvConf=off",
         # Docker and Podman in the machine need them
         "SystemCallFilter=@keyring bpf",
+        f"Ephemeral={'yes' if machine.ephemeral else 'no'}",
         "",
         "[Files]",
         "PrivateUsersOwnership=map",

@@ -1,6 +1,8 @@
 import argparse
 import os
+import secrets
 import shutil
+import signal
 import sys
 import time
 from collections.abc import Callable
@@ -83,6 +85,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         ports=args.port,
         render_node=args.render_node,
         kvm=args.kvm,
+        ephemeral=args.ephemeral,
         memory=args.memory,
         cpus=args.cpus,
         tasks=args.tasks,
@@ -111,6 +114,15 @@ def create(args: argparse.Namespace) -> None:
     print(f"{target.name} is ready, run Claude Code with: systemd-claude run {target.name}")
 
 
+def copy_machine(source: Machine, target: Machine, label: str) -> None:
+    as_root("hook", "configure", target.name, stdin=target.to_toml())
+    try:
+        as_root("hook", "clone", target.name, f"{source.name}@{label}")
+    except Error:
+        as_root("hook", "unconfigure", target.name)
+        raise
+
+
 def clone(args: argparse.Namespace) -> None:
     require_user()
     source = config.load_machine(args.name)
@@ -120,12 +132,7 @@ def clone(args: argparse.Namespace) -> None:
     config.require_unique_slot(target)
     if not args.snapshot:
         require_stopped(source)
-    as_root("hook", "configure", target.name, stdin=target.to_toml())
-    try:
-        as_root("hook", "clone", target.name, f"{source.name}@{args.snapshot or ''}")
-    except Error:
-        as_root("hook", "unconfigure", target.name)
-        raise
+    copy_machine(source, target, args.snapshot or "")
     print(f"{target.name} is ready, run Claude Code with: systemd-claude run {target.name}")
 
 
@@ -133,6 +140,8 @@ def update(args: argparse.Namespace) -> int | None:
     require_user()
     target = config.load_machine(args.name)
     require_stopped(target)
+    if target.ephemeral:
+        raise Error(f"{target.name} would lose the update, turn off ephemeral first")
     distro = get_distro(target)
     image = distro.build_image()
     as_root("hook", "snapshot-update", target.name)
@@ -245,13 +254,37 @@ def run_in_guest(target: Machine, command: list[str], directory: Path) -> int:
 def run_claude(args: argparse.Namespace) -> int:
     require_user()
     target = config.load_machine(args.name)
+    if args.arguments[:1] == ["--ephemeral"]:
+        find_shared_directory(target)
+        return run_in_copy(target, args.arguments[1:])
+    return start_claude(target, args.arguments)
+
+
+def run_in_copy(source: Machine, arguments: list[str]) -> int:
+    """Runs Claude Code in a copy of the machine, which is deleted afterwards."""
+    target = replace(source, name=f"tmp-{secrets.token_hex(3)}", ephemeral=True)
+    config.require_unique_slot(target)
+    # Closing the terminal must not leave the copy behind
+    for number in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(number, signal.default_int_handler)
+    copy_machine(source, target, "")
+    try:
+        return start_claude(target, arguments)
+    finally:
+        run("systemctl", "--user", "stop", get_wayland_unit(target), check=False,
+            capture_output=True)  # fmt: skip
+        as_root("stop", target.name)
+        as_root("hook", "remove", target.name)
+
+
+def start_claude(target: Machine, arguments: list[str]) -> int:
     claude = [
         "claude",
         "--mcp-config=/etc/systemd-claude/mcp.json",
         f"--append-system-prompt={render_prompt(target)}",
         *target.claude_args,
     ]
-    return run_in_guest(target, [*claude, *args.arguments], find_shared_directory(target))
+    return run_in_guest(target, [*claude, *arguments], find_shared_directory(target))
 
 
 def shell(args: argparse.Namespace) -> int:
@@ -329,6 +362,8 @@ def copy_root(args: argparse.Namespace) -> None:
         raise Error(f"{target.root} already exists")
     name, _, label = args.value.partition("@")
     source = config.load_machine(name)
+    if machine.is_running(source) and not label and not snapshots.is_supported(source):
+        raise Error(f"{name} is running, only Btrfs can copy it in this state")
     rootfs.copy_tree(snapshots.find(source, label) if label else source.root, target.root)
     rootfs.reset_identity(target.root)
 
@@ -385,6 +420,9 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     )
     sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
     sub.add_argument("--kvm", action="store_true", help="give the machine access to KVM")
+    sub.add_argument(
+        "--ephemeral", action="store_true", help="discard all changes when the machine stops"
+    )
     sub.add_argument("--memory", default="", help="limit of RAM, for example 16G or 50%%")
     sub.add_argument("--cpus", default=0, type=int, help="limit of CPU time in cores")
     sub.add_argument("--tasks", default=0, type=int, help="limit of processes and threads")
@@ -456,7 +494,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--yes", action="store_true", help="do not ask")
 
     sub = command("run", run_claude, "run Claude Code in the current directory")
-    sub.add_argument("arguments", nargs=argparse.REMAINDER)
+    sub.add_argument(
+        "arguments",
+        nargs=argparse.REMAINDER,
+        help="arguments of claude, or --ephemeral first to run it in a temporary copy",
+    )
     sub = command("shell", shell, "run a shell or a command in the current directory")
     sub.add_argument("arguments", nargs=argparse.REMAINDER)
 

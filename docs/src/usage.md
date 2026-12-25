@@ -102,6 +102,20 @@ where `experiment` is the name of the new machine. Add `--snapshot <label>` to c
 
 The new machine is not declared in the NixOS module. Its configuration is in `/var/lib/systemd-claude/experiment.toml`.
 
+## Throwaway machines
+
+To run Claude Code in a temporary copy of a machine, add `--ephemeral` directly after its name:
+
+```console
+$ systemd-claude run claude --ephemeral
+```
+
+The copy contains the login and all installed programs, and is deleted when Claude Code exits. Changes in the shares are kept. On Btrfs, the original can keep running and several copies can run at the same time. On other file systems, the original has to be stopped and everything is copied.
+
+If the host crashes in the meantime, the copy remains. `systemd-claude list` shows it with a name that starts with `tmp-`, and `systemd-claude remove` deletes it.
+
+To discard the changes of a machine on every stop, set `ephemeral` to `true` in its configuration. Log in to Claude Code before that, otherwise the login is lost as well. Turn the setting off to update the machine.
+
 ## Commands
 
 | Command                                         | Effect                                                                              |
