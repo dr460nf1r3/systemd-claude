@@ -258,7 +258,12 @@ def find_shared_directory(target: Machine) -> Path:
 
 
 def run_in_guest(
-    target: Machine, command: list[str], directory: Path, output: BinaryIO | None = None
+    target: Machine,
+    command: list[str],
+    directory: Path,
+    output: BinaryIO | None = None,
+    *,
+    keep_processes: bool = False,
 ) -> int:
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
@@ -269,6 +274,7 @@ def run_in_guest(
         "--quiet", "--collect", "--wait", terminal,
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
+        f"--property=KillMode={'process' if keep_processes else 'control-group'}",
         # Otherwise systemd replaces $NAME in the arguments
         "--expand-environment=no",
         f"--working-directory={directory}",
@@ -286,6 +292,8 @@ def run_claude(args: argparse.Namespace) -> int:
     target = config.load_machine(args.name)
     if args.arguments[:1] == ["--ephemeral"]:
         find_shared_directory(target)
+        if is_background(args.arguments):
+            raise Error("a temporary copy is deleted at the end, so it cannot run background jobs")
         return run_in_copy(target, args.arguments[1:])
     return start_claude(target, args.arguments)
 
@@ -320,7 +328,24 @@ def start_claude(target: Machine, arguments: list[str]) -> int:
     if target.notifications:
         ensure_helper(target, "notify", notify.SOCKET)
         claude.insert(1, f"--settings={notify.render_settings()}")
-    return run_in_guest(target, [*claude, *arguments], directory)
+    return run_in_guest(
+        target, [*claude, *arguments], directory, keep_processes=is_background(arguments)
+    )
+
+
+def is_background(arguments: list[str]) -> bool:
+    return not {"--bg", "--background"}.isdisjoint(arguments)
+
+
+def manage_jobs(args: argparse.Namespace) -> int:
+    require_user()
+    target = config.load_machine(args.name)
+    if args.action and not args.job:
+        raise Error(f"{args.action} needs the ID of a job, see: systemd-claude jobs {target.name}")
+    command = [args.action, args.job] if args.action else ["agents"]
+    # Claude Code may start its supervisor here, which has to outlive this command
+    home = Path("/home", target.guest_user)
+    return run_in_guest(target, ["claude", *command], home, keep_processes=True)
 
 
 def shell(args: argparse.Namespace) -> int:
@@ -574,6 +599,9 @@ def build_parser() -> argparse.ArgumentParser:
         nargs=argparse.REMAINDER,
         help="arguments of claude, or --ephemeral first to run it in a temporary copy",
     )
+    sub = command("jobs", manage_jobs, "list background jobs, or work with one of them")
+    sub.add_argument("action", nargs="?", choices=("attach", "logs", "stop", "rm"))
+    sub.add_argument("job", nargs="?", help="ID of the job")
     sub = command("shell", shell, "run a shell or a command in the current directory")
     sub.add_argument("arguments", nargs=argparse.REMAINDER)
 

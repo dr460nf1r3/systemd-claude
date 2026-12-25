@@ -302,3 +302,22 @@ def test_run_starts_the_notification_helper(call, commands, tmp_path, monkeypatc
     monkeypatch.setattr(cli.time, "sleep", lambda _seconds: None)
     assert "no notify socket" in call("run", "test")
     assert commands.calls[-1][-3:] == ["hook", "notify", "test"]
+
+
+def test_background_jobs_outlive_the_command(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)], notifications=False)
+    monkeypatch.chdir(tmp_path)
+    assert call("run", "test", "--bg", "fix it") == 0
+    assert "--property=KillMode=process" in commands.calls[-1]
+    assert call("run", "test", "fix it") == 0
+    assert "--property=KillMode=control-group" in commands.calls[-1]
+    assert "cannot run background jobs" in call("run", "test", "--ephemeral", "--bg", "fix it")
+
+
+def test_jobs(call, commands):
+    declare()
+    assert call("jobs", "test") == 0
+    assert commands.calls[-1][-2:] == ["claude", "agents"]
+    assert call("jobs", "test", "attach", "abc") == 0
+    assert commands.calls[-1][-3:] == ["claude", "attach", "abc"]
+    assert "needs the ID" in call("jobs", "test", "stop")

@@ -14,6 +14,25 @@ where `claude` is the name of the machine. The machine is started if it is not r
 
 Log in on the first run. The login is stored in the machine, so every machine needs its own. Further arguments are passed to Claude Code, for example `systemd-claude run claude --continue`. Arguments that should always be passed belong in `claude_args`.
 
+## Background jobs
+
+To start Claude Code in the background, pass `--bg` and the task:
+
+```console
+$ systemd-claude run claude --bg "update the dependencies and run the tests"
+```
+
+It keeps running after the command has returned and after the terminal is closed. `systemd-claude jobs claude` opens the overview of Claude Code with all jobs. To work with a single one, add an action and its ID:
+
+| Command                                  | Effect                   |
+| ---------------------------------------- | ------------------------ |
+| `systemd-claude jobs claude attach <id>` | opens the session        |
+| `systemd-claude jobs claude logs <id>`   | shows its output         |
+| `systemd-claude jobs claude stop <id>`   | stops it                 |
+| `systemd-claude jobs claude rm <id>`     | removes it from the list |
+
+Stopping the machine ends all jobs. Sessions that were moved to the background from within Claude Code end with the command that started them, so use `--bg` for tasks that have to continue.
+
 ## Notifications
 
 The desktop of the host shows a notification when Claude Code has finished or waits for an answer. systemd-claude passes hooks for this with `--settings`. To turn notifications off, set `notifications` to `false`. This is also necessary if you pass `--settings` yourself.
@@ -131,6 +150,7 @@ To discard the changes of a machine on every stop, set `ephemeral` to `true` in 
 | `systemd-claude create <name>`                  | creates a machine                                                                   |
 | `systemd-claude clone <name> <new_name>`        | copies a stopped machine to a new one                                               |
 | `systemd-claude run <name> [arguments]`         | runs Claude Code in the current directory                                           |
+| `systemd-claude jobs <name> [action] [id]`      | lists background jobs, or opens or ends one                                         |
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
 | `systemd-claude screenshot <name> [file]`       | saves a picture of the desktop on the host                                          |
