@@ -321,3 +321,13 @@ def test_jobs(call, commands):
     assert call("jobs", "test", "attach", "abc") == 0
     assert commands.calls[-1][-3:] == ["claude", "attach", "abc"]
     assert "needs the ID" in call("jobs", "test", "stop")
+
+
+def test_a_wrapper_starts_claude(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)], notifications=False)
+    monkeypatch.chdir(tmp_path)
+    assert call("run", "--wrapper", 'export A=1; "$@"', "test", "--resume") == 0
+    command = commands.calls[-1]
+    start = command.index('export A=1; "$@"')
+    assert command[start - 2 : start + 3] == ["bash", "-c", 'export A=1; "$@"', "bash", "claude"]
+    assert command[-1] == "--resume"

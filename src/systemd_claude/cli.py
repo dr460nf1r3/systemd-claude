@@ -327,11 +327,11 @@ def run_claude(args: argparse.Namespace) -> int:
         find_shared_directory(target)
         if is_background(args.arguments):
             raise Error("a temporary copy is deleted at the end, so it cannot run background jobs")
-        return run_in_copy(target, args.arguments[1:])
-    return start_claude(target, args.arguments)
+        return run_in_copy(target, args.arguments[1:], args.wrapper)
+    return start_claude(target, args.arguments, args.wrapper)
 
 
-def run_in_copy(source: Machine, arguments: list[str]) -> int:
+def run_in_copy(source: Machine, arguments: list[str], wrapper: str | None) -> int:
     """Runs Claude Code in a copy of the machine, which is deleted afterwards."""
     target = replace(source, name=f"tmp-{secrets.token_hex(3)}", ephemeral=True)
     config.require_unique_slot(target)
@@ -340,14 +340,14 @@ def run_in_copy(source: Machine, arguments: list[str]) -> int:
         signal.signal(number, signal.default_int_handler)
     copy_machine(source, target, "")
     try:
-        return start_claude(target, arguments)
+        return start_claude(target, arguments, wrapper)
     finally:
         stop_helpers(target)
         as_root("stop", target.name)
         as_root("hook", "remove", target.name)
 
 
-def start_claude(target: Machine, arguments: list[str]) -> int:
+def start_claude(target: Machine, arguments: list[str], wrapper: str | None) -> int:
     directory = find_shared_directory(target)
     ensure_started(target)
     if machine.find_render_node(target):
@@ -361,9 +361,10 @@ def start_claude(target: Machine, arguments: list[str]) -> int:
     if target.notifications:
         ensure_helper(target, "notify", notify.SOCKET)
         claude.insert(1, f"--settings={notify.render_settings()}")
-    return run_in_guest(
-        target, [*claude, *arguments], directory, keep_processes=is_background(arguments)
-    )
+    command = [*claude, *arguments]
+    if wrapper:
+        command = ["bash", "-c", wrapper, "bash", *command]
+    return run_in_guest(target, command, directory, keep_processes=is_background(arguments))
 
 
 def is_background(arguments: list[str]) -> bool:
@@ -633,6 +634,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--yes", action="store_true", help="do not ask")
 
     sub = command("run", run_claude, "run Claude Code in the current directory")
+    sub.add_argument(
+        "--wrapper",
+        metavar="SCRIPT",
+        help='Bash script that runs in the machine and starts Claude Code with "$@"',
+    )
     sub.add_argument(
         "arguments",
         nargs=argparse.REMAINDER,

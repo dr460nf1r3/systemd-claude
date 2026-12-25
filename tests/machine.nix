@@ -269,6 +269,7 @@ in
         host.succeed(guest("claude --version"))
         host.succeed(alice("systemd-claude run test --version"))
         host.succeed(alice("systemd-claude run test --ephemeral --version"))
+        assert "wrapped" in host.succeed(alice("systemd-claude run --wrapper 'echo wrapped; \"$@\"' test --version"))
         host.fail("ls -d /var/lib/machines/tmp-* /var/lib/systemd-claude/tmp-*")
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
         host.succeed(guest("command -v kwin-mcp"))

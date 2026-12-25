@@ -14,6 +14,14 @@ where `claude` is the name of the machine. The machine is started if it is not r
 
 Log in on the first run. The login is stored in the machine, so every machine needs its own. Further arguments are passed to Claude Code, for example `systemd-claude run claude --continue`. Arguments that should always be passed belong in `claude_args`.
 
+## Own start scripts
+
+If Claude Code needs environment variables or helper programs, pass a Bash script with `--wrapper` before the name of the machine. It runs in the machine and starts Claude Code with `"$@"`:
+
+```console
+$ systemd-claude run --wrapper 'export EDITOR=vim; "$@"' claude
+```
+
 ## Background jobs
 
 To start Claude Code in the background, pass `--bg` and the task:
