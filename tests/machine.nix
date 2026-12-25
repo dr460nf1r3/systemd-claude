@@ -185,6 +185,10 @@ in
             "kwin_wayland --virtual --no-lockscreen --socket wayland-host"))
         host.wait_for_file("/run/user/1000/wayland-host")
 
+    with subtest("doctor"):
+        output = host.succeed(alice("systemd-claude doctor"))
+        assert "the compositor can show the desktop" in output, output
+
     with subtest("the first start installs the declared system"):
         host.succeed(alice("systemd-claude start test"))
         host.succeed(guest("true"))

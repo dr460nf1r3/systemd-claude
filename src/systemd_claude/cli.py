@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import config, machine, network, rootfs, snapshots, status, wayland
+from . import config, doctor, machine, network, rootfs, snapshots, status, wayland
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
 from .prompt import render_prompt
@@ -265,6 +265,11 @@ def print_prompt(args: argparse.Namespace) -> None:
     print(render_prompt(config.load_machine(args.name)))
 
 
+def check_host(_args: argparse.Namespace) -> int:
+    require_user()
+    return 0 if doctor.run_checks() else 1
+
+
 def list_machines(_args: argparse.Namespace) -> None:
     for target in config.load_machines():
         state = "running" if machine.is_running(target) else "stopped"
@@ -457,6 +462,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = commands.add_parser("list", help="list machines", description="list machines")
     sub.set_defaults(function=list_machines)
+    description = "check whether this host can run machines"
+    sub = commands.add_parser("doctor", help=description, description=description)
+    sub.set_defaults(function=check_host)
 
     sub = commands.add_parser("hook")
     sub.add_argument("action", choices=HOOKS)

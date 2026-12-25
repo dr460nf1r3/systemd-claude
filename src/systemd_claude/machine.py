@@ -42,6 +42,10 @@ def find_render_node(machine: Machine) -> Path | None:
         if not node.exists():
             raise Error(f"render node {node} does not exist")
         return node
+    return find_automatic_render_node()
+
+
+def find_automatic_render_node() -> Path | None:
     for entry in sorted(Path("/sys/class/drm").glob("renderD*")):
         if (entry / "device/driver").resolve().name in RENDER_DRIVERS:
             return Path("/dev/dri") / entry.name

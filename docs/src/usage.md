@@ -123,6 +123,7 @@ The new machine is not declared in the NixOS module. Its configuration is in `/v
 | `systemd-claude prompt <name>`                  | shows the addition to the system prompt                                             |
 | `systemd-claude remove <name>`                  | deletes a machine, its snapshots and the login of Claude Code, and keeps the shares |
 | `systemd-claude list`                           | lists the machines                                                                  |
+| `systemd-claude doctor`                         | checks whether the host can run machines                                            |
 
 `machinectl` and `journalctl --machine=<name>` work as with any other nspawn machine.
 

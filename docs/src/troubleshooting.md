@@ -1,5 +1,7 @@
 # Troubleshooting
 
+`systemd-claude doctor` checks the host and the configuration of all machines. A line with `problem` has to be fixed before the machine works. A line with `note` names a feature that is not available, or something that may cause issues.
+
 The journal of a machine is available on the host with `journalctl --machine=<name>`. Messages about the start of the machine itself are in the journal of `systemd-nspawn@<name>.service`.
 
 ## Permission denied in a share

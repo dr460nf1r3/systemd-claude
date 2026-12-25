@@ -77,9 +77,7 @@ def find_host_socket() -> Path:
     return Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / display
 
 
-def restrict_listener(
-    connection: Connection, listener: socket.socket, close_fd: int, instance: str
-) -> None:
+def find_manager(connection: Connection) -> int:
     connection.send(DISPLAY_ID, 1, struct.pack("=I", REGISTRY_ID))
     manager = None
     for target, opcode, payload in connection.events_until_sync(FIRST_SYNC_ID):
@@ -87,6 +85,17 @@ def restrict_listener(
             (manager,) = struct.unpack_from("=I", payload)
     if manager is None:
         raise Error(f"the compositor does not offer {MANAGER}")
+    return manager
+
+
+def check_compositor() -> None:
+    find_manager(Connection(find_host_socket()))
+
+
+def restrict_listener(
+    connection: Connection, listener: socket.socket, close_fd: int, instance: str
+) -> None:
+    manager = find_manager(connection)
 
     bind = struct.pack("=I", manager) + _string(MANAGER) + struct.pack("=II", 1, MANAGER_ID)
     connection.send(REGISTRY_ID, 0, bind)
