@@ -61,7 +61,7 @@ def test_run_needs_a_share(call, tmp_path, monkeypatch):
 
 
 def test_run_passes_arguments_to_claude(call, commands, tmp_path, monkeypatch):
-    declare(shares=[str(tmp_path)], claude_args=["--model", "opus"])
+    declare(shares=[str(tmp_path)], claude_args=["--model", "opus"], notifications=False)
     monkeypatch.chdir(tmp_path)
     assert call("run", "test", "--resume") == 0
     program, mcp, prompt, *arguments = commands.calls[-1][-6:]
@@ -256,7 +256,7 @@ def test_logs_of_a_stopped_machine_come_from_its_files(call, commands):
 
 
 def test_ephemeral_run_deletes_the_copy(call, commands, tmp_path, monkeypatch):
-    declare(shares=[str(tmp_path)])
+    declare(shares=[str(tmp_path)], notifications=False)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.secrets, "token_hex", lambda _size: "abcdef")
     monkeypatch.setattr(cli.signal, "signal", lambda *_: None)
@@ -294,3 +294,11 @@ def test_failed_screenshot_leaves_no_file(call, commands, tmp_path):
     commands.failing.append("spectacle")
     assert "did not take" in call("screenshot", "test", str(tmp_path / "x.png"))
     assert not (tmp_path / "x.png").exists()
+
+
+def test_run_starts_the_notification_helper(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)], render_node="none")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.time, "sleep", lambda _seconds: None)
+    assert "no notify socket" in call("run", "test")
+    assert commands.calls[-1][-3:] == ["hook", "notify", "test"]

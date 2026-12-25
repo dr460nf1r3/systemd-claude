@@ -22,7 +22,7 @@ The host and the machine are connected by a pair of virtual interfaces. The inte
 
 ## Exchange directory
 
-`/run/systemd-claude/<name>/exchange/` on the host is `/run/systemd-claude/` in the machine. It contains the sockets of forwarded ports and the Wayland socket.
+`/run/systemd-claude/<name>/exchange/` on the host is `/run/systemd-claude/` in the machine. It contains the sockets of forwarded ports, the Wayland socket and the socket for notifications.
 
 ## Desktop
 

@@ -32,6 +32,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                 |
 | `cpus`             | `0`              | limit of CPU time in cores                                                   |
 | `tasks`            | `0`              | limit of processes and threads                                               |
+| `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                   |
 | `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code             |
 | `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                |
 | `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt) |

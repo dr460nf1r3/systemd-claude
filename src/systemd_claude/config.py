@@ -68,6 +68,7 @@ class Machine:
     memory: str = ""
     cpus: int = 0
     tasks: int = 0
+    notifications: bool = True
     claude_args: list[str] = field(default_factory=list)
     claude_config: list[str] = field(default_factory=list)
     prompt: str = ""
@@ -203,6 +204,7 @@ class Machine:
             "memory": self.memory,
             "cpus": self.cpus,
             "tasks": self.tasks,
+            "notifications": self.notifications,
             "claude_args": self.claude_args,
             "claude_config": self.claude_config,
             "prompt": self.prompt,

@@ -169,6 +169,12 @@ let
           description = "Limit of processes and threads. 0 for the default of systemd-nspawn.";
         };
 
+        notifications = mkOption {
+          type = types.bool;
+          default = true;
+          description = "Whether the host shows a notification when Claude Code finishes or asks.";
+        };
+
         claude_args = listOption types.str "Arguments that `systemd-claude run` always passes to claude.";
 
         claude_config = mkOption {

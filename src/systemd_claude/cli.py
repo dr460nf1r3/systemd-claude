@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO
 
-from . import config, desktop, doctor, machine, network, rootfs, snapshots, status, wayland
+from . import config, desktop, doctor, machine, network, notify, rootfs, snapshots, status, wayland
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
 from .prompt import render_prompt
@@ -45,10 +45,6 @@ def is_confirmed(args: argparse.Namespace, question: str) -> bool:
     return args.yes or input(f"{question} [y/N] ").lower() == "y"
 
 
-def get_wayland_unit(target: Machine) -> str:
-    return f"systemd-claude-wayland-{target.name}.service"
-
-
 def ensure_started(target: Machine) -> None:
     if not machine.is_running(target):
         as_root("start", target.name)
@@ -56,20 +52,30 @@ def ensure_started(target: Machine) -> None:
         as_root("hook", "refresh", target.name)
 
 
-def ensure_socket(target: Machine) -> None:
-    socket = target.exchange / "wayland-0"
-    unit = get_wayland_unit(target)
+def get_helper_unit(target: Machine, helper: str) -> str:
+    return f"systemd-claude-{helper}-{target.name}.service"
+
+
+def ensure_helper(target: Machine, helper: str, socket_name: str) -> None:
+    """Starts a hook in the session of the user, which offers a socket to the machine."""
+    socket = target.exchange / socket_name
+    unit = get_helper_unit(target, helper)
     if socket.is_socket() and is_successful("systemctl", "--user", "is-active", unit):
         return
     run("systemctl", "--user", "stop", unit, check=False, capture_output=True)
     run("systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}",
         f"--setenv=WAYLAND_DISPLAY={os.environ.get('WAYLAND_DISPLAY', '')}",
-        find_program(), "hook", "wayland", target.name)  # fmt: skip
+        find_program(), "hook", helper, target.name)  # fmt: skip
     for _ in range(50):
         if socket.is_socket():
             return
         time.sleep(0.1)
-    raise Error(f"no Wayland socket after 5 seconds, see: journalctl --user --unit {unit}")
+    raise Error(f"no {helper} socket after 5 seconds, see: journalctl --user --unit {unit}")
+
+
+def stop_helpers(target: Machine) -> None:
+    units = [get_helper_unit(target, helper) for helper in ("wayland", "notify")]
+    run("systemctl", "--user", "stop", *units, check=False, capture_output=True)
 
 
 def build_machine(args: argparse.Namespace) -> Machine:
@@ -203,7 +209,7 @@ def stop(args: argparse.Namespace) -> None:
     if os.geteuid() == 0:
         machine.stop(target)
         return
-    run("systemctl", "--user", "stop", get_wayland_unit(target), check=False, capture_output=True)
+    stop_helpers(target)
     as_root("stop", target.name)
 
 
@@ -225,7 +231,7 @@ def open_desktop(args: argparse.Namespace) -> None:
         )
     ensure_started(target)
     if not args.headless:
-        ensure_socket(target)
+        ensure_helper(target, "wayland", "wayland-0")
     desktop.start(target, headless=args.headless)
 
 
@@ -256,7 +262,7 @@ def run_in_guest(
 ) -> int:
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
-        ensure_socket(target)
+        ensure_helper(target, "wayland", "wayland-0")
     terminal = "--pty" if sys.stdin.isatty() and not output else "--pipe"
     return run(
         "sudo", "systemd-run", f"--machine={target.guest_user}@{target.name}", "--user",
@@ -295,8 +301,7 @@ def run_in_copy(source: Machine, arguments: list[str]) -> int:
     try:
         return start_claude(target, arguments)
     finally:
-        run("systemctl", "--user", "stop", get_wayland_unit(target), check=False,
-            capture_output=True)  # fmt: skip
+        stop_helpers(target)
         as_root("stop", target.name)
         as_root("hook", "remove", target.name)
 
@@ -312,6 +317,9 @@ def start_claude(target: Machine, arguments: list[str]) -> int:
         f"--append-system-prompt={render_prompt(target)}",
         *target.claude_args,
     ]
+    if target.notifications:
+        ensure_helper(target, "notify", notify.SOCKET)
+        claude.insert(1, f"--settings={notify.render_settings()}")
     return run_in_guest(target, [*claude, *arguments], directory)
 
 
@@ -443,6 +451,7 @@ HOOKS: dict[str, Command] = {
     "network": lambda args: network.configure_network(config.load_machine(args.name)),
     "cleanup": lambda args: machine.cleanup(config.load_machine(args.name)),
     "wayland": serve_wayland,
+    "notify": lambda args: notify.serve(config.load_machine(args.name)),
 }
 
 

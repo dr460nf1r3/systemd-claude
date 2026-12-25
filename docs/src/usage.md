@@ -14,6 +14,10 @@ where `claude` is the name of the machine. The machine is started if it is not r
 
 Log in on the first run. The login is stored in the machine, so every machine needs its own. Further arguments are passed to Claude Code, for example `systemd-claude run claude --continue`. Arguments that should always be passed belong in `claude_args`.
 
+## Notifications
+
+The desktop of the host shows a notification when Claude Code has finished or waits for an answer. systemd-claude passes hooks for this with `--settings`. To turn notifications off, set `notifications` to `false`. This is also necessary if you pass `--settings` yourself.
+
 ## System prompt
 
 `systemd-claude run` adds a description of the machine to the system prompt of Claude Code. It names the shares, the network limits and the desktop, and says that _sudo_ and the package manager can be used. The text follows from the configuration of the machine. To show it, run:

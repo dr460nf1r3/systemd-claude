@@ -272,6 +272,13 @@ in
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
         host.succeed(guest("command -v kwin-mcp"))
 
+    with subtest("notifications"):
+        # The run above has started the service. Nothing shows notifications in this VM
+        host.succeed(alice("systemctl --user is-active systemd-claude-notify-test"))
+        post = "curl --fail --silent --unix-socket /run/systemd-claude/notify.sock http://localhost/ --data-binary "
+        host.succeed(guest(post + """'{"hook_event_name": "Stop"}'"""))
+        host.fail(guest(post + "nonsense"))
+
     with subtest("leftover processes do not block the exit"):
         # systemd-run returns 1 if leftovers had to be killed, 124 is the timeout here
         status, _ = host.execute(guest("(trap \"\" TERM HUP; while :; do sleep 1; done) & sleep 1"), timeout=30)
