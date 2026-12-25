@@ -16,6 +16,8 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `guest_user`       | `"claude"`       | user in the machine                                                          |
 | `shares`           | `[]`             | host directories, writable in the machine at the same path                   |
 | `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                   |
+| `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                    |
+| `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                  |
 | `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                |
 | `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, forwarded into the machine              |
 | `allow_domains`    | `[]`             | if not empty, only these domains are reachable                               |
@@ -51,6 +53,25 @@ Home Manager creates these files as links into `/nix/store/`. A Garuda Linux mac
 
 If a hook or an MCP server needs a service of the host, add its port to `ports`.
 
+## Protected files
+
+`hidden_files` and `read_only_files` contain names or patterns that apply in all shares, for example:
+
+```toml
+hidden_files = [".env", "*.pem"]
+read_only_files = [".git/hooks", ".envrc"]
+```
+
+A pattern matches the last part of a path, so `.git/hooks` covers the hooks of every repository. `*` and `?` can be used in names. Links are skipped. The machine cannot read a hidden file, and neither can root in the machine.
+
+> [!NOTE]
+>
+> - Only files that exist when the machine starts are covered. Restart the machine after creating one.
+> - A read-only file is a protection against accidental changes. A program can still rename the directory above it and create a new file at the old path.
+> - The content of a hidden file may exist in other places, such as the history of a Git repository.
+
+All shares are searched on every start. This takes longer for directories with many files. Tools that install Git hooks fail in the machine if `.git/hooks` is read-only.
+
 ## Resource limits
 
 `memory`, `cpus` and `tasks` limit the machine as a whole, so that a large build cannot slow down the host. An empty value or 0 means no limit. If the machine reaches the memory limit, the kernel kills a process in it. Programs in the machine still see all cores and the full RAM of the host, so a build may start more jobs than the limit has room for.
@@ -76,6 +97,8 @@ kvm = true
 | `--distro`          | `distro`           |
 | `--share`           | `shares`           |
 | `--share-read-only` | `read_only_shares` |
+| `--hide`            | `hidden_files`     |
+| `--protect`         | `read_only_files`  |
 | `--port`            | `ports`            |
 | `--render-node`     | `render_node`      |
 | `--kvm`             | `kvm`              |

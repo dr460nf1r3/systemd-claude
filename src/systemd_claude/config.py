@@ -50,6 +50,8 @@ class Machine:
     guest_user: str = "claude"
     shares: list[str] = field(default_factory=list)
     read_only_shares: list[str] = field(default_factory=list)
+    hidden_files: list[str] = field(default_factory=list)
+    read_only_files: list[str] = field(default_factory=list)
     share_gids: list[int] = field(default_factory=list)
     ports: list[int] = field(default_factory=list)
     allow_domains: list[str] = field(default_factory=list)
@@ -81,6 +83,9 @@ class Machine:
         for share in self.all_shares:
             if not share.startswith("/") or re.search(r"[\s:\\%]", share):
                 raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")
+        for pattern in (*self.hidden_files, *self.read_only_files):
+            if not pattern or pattern.startswith("/") or ".." in Path(pattern).parts:
+                raise Error(f"{pattern!r} must be a path relative to any directory in the shares")
         for entry in self.claude_config:
             if not CLAUDE_CONFIG_PATTERN.fullmatch(entry):
                 raise Error(f"claude_config {entry!r} must be the name of an entry in ~/.claude")
@@ -166,6 +171,8 @@ class Machine:
             "guest_user": self.guest_user,
             "shares": self.shares,
             "read_only_shares": self.read_only_shares,
+            "hidden_files": self.hidden_files,
+            "read_only_files": self.read_only_files,
             "share_gids": self.share_gids,
             "ports": self.ports,
             "allow_domains": self.allow_domains,

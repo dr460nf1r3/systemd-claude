@@ -75,6 +75,16 @@ let
           Host directories, readable in the machine at the same path, but not writable.
         '';
 
+        hidden_files = listOption types.str ''
+          Names or patterns of files and directories in the shares that the machine cannot read,
+          for example `.env`. Only those that exist when the machine starts are covered.
+        '';
+
+        read_only_files = listOption types.str ''
+          Names or patterns of files and directories in the shares that the machine cannot change,
+          for example `.git/hooks`. Only those that exist when the machine starts are covered.
+        '';
+
         share_gids = listOption types.int ''
           Further host group IDs whose files in the shares are writable.
           The owner's primary group and the group with the owner's UID always are.

@@ -11,6 +11,7 @@ def render_prompt(machine: Machine) -> str:
         get_distro(machine).prompt,
         *_describe_lifetime(machine),
         _describe_shares(machine),
+        *_describe_protection(machine),
         *_describe_claude_config(machine),
         _describe_desktop(machine),
         "Docker works in the machine if it is installed.",
@@ -39,6 +40,18 @@ def _describe_shares(machine: Machine) -> str:
         f"{text}Everything else exists only in the machine. Files in the shares that belong to "
         "other users of the host are read-only, also with sudo."
     )
+
+
+def _describe_protection(machine: Machine) -> list[str]:
+    facts = []
+    if machine.hidden_files:
+        facts.append(
+            f"The user hides these files in the shares: {', '.join(machine.hidden_files)}."
+        )
+    if machine.read_only_files:
+        names = ", ".join(machine.read_only_files)
+        facts.append(f"These files in the shares are read-only: {names}.")
+    return facts
 
 
 def _describe_claude_config(machine: Machine) -> list[str]:

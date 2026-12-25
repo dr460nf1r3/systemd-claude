@@ -82,6 +82,8 @@ def build_machine(args: argparse.Namespace) -> Machine:
         guest_user=args.guest_user,
         shares=[str(Path(share).resolve()) for share in args.share],
         read_only_shares=[str(Path(share).resolve()) for share in args.share_read_only],
+        hidden_files=args.hide,
+        read_only_files=args.protect,
         ports=args.port,
         render_node=args.render_node,
         kvm=args.kvm,
@@ -414,6 +416,20 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         help="directory that the machine cannot change, repeatable",
+    )
+    sub.add_argument(
+        "--hide",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="files in the shares that the machine cannot read, such as .env, repeatable",
+    )
+    sub.add_argument(
+        "--protect",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="files in the shares that the machine cannot change, such as .git/hooks, repeatable",
     )
     sub.add_argument(
         "--port", action="append", default=[], type=int, help="host loopback TCP port, repeatable"

@@ -91,6 +91,10 @@ in
     systemd.tmpfiles.rules = [
       "d /srv/share 0755 alice users -"
       "d /srv/docs 0755 alice users -"
+      "d /srv/share/app 0755 alice users -"
+      "f /srv/share/app/.env 0644 alice users - secret"
+      "d /srv/share/app/.git 0755 alice users -"
+      "d /srv/share/app/.git/hooks 0755 alice users -"
       "d /home/alice/.claude 0700 alice users -"
       "d /home/alice/.claude/skills 0700 alice users -"
       "f /home/alice/.claude/skills/page 0600 alice users - skill"
@@ -144,6 +148,8 @@ in
         ];
         shares = [ "/srv/share" ];
         read_only_shares = [ "/srv/docs" ];
+        hidden_files = [ ".env" ];
+        read_only_files = [ ".git/hooks" ];
         ports = [ 8123 ];
         allow_domains = [ "allowed.test" ];
         block_domains = [ "blocked.allowed.test" ];
@@ -204,6 +210,13 @@ in
         host.succeed(guest("grep text /srv/docs/page"))
         host.fail(guest("echo new > /srv/docs/page"))
         host.fail(guest("sudo mount -o remount,bind,rw /srv/docs"))
+
+    with subtest("protected files"):
+        host.fail(guest("sudo grep secret app/.env"))
+        host.fail(guest("touch app/.git/hooks/pre-commit"))
+        host.fail(guest("rm -f app/.env"))
+        host.succeed(guest("touch app/.git/config"))
+        host.succeed("grep secret /srv/share/app/.env")
 
     with subtest("network"):
         host.succeed(guest("curl --fail --max-time 5 http://127.0.0.1:8123/hostname"))

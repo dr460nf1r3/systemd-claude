@@ -5,7 +5,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import network, rootfs
+from . import network, protection, rootfs
 from .config import CLAUDE_CONFIG_PATTERN, GUEST_ID, UID_RANGE, Error, Machine
 from .distros import DISTROS, get_distro
 from .run import is_successful, run
@@ -101,6 +101,7 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
     for index, path in enumerate(machine.all_shares):
         key = "BindReadOnly" if path in machine.read_only_shares else "Bind"
         lines.append(f"{key}={runtime}/shares/{index}:{path}")
+    lines += protection.render_protection(machine)
     if machine.claude_config:
         lines.append(f"BindReadOnly={runtime}/claude.conf:/run/tmpfiles.d/systemd-claude.conf")
         if get_distro(machine).uses_host_store and NIX_STORE.is_dir():
