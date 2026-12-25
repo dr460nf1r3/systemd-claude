@@ -1,0 +1,32 @@
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import ClassVar
+
+from systemd_claude.config import Machine
+
+
+class Distro(ABC):
+    """Everything about a machine that depends on its distribution."""
+
+    # Path in the machine
+    socket_proxyd: ClassVar[Path]
+    # Set if `systemd-claude update` can't update the machine from outside
+    update_hint: ClassVar[str | None] = None
+
+    def __init__(self, machine: Machine) -> None:
+        self.machine = machine
+
+    def build_image(self) -> str:
+        """Runs as the owner and returns the image that install() gets as root."""
+        return self.machine.image
+
+    @abstractmethod
+    def install(self) -> None:
+        """Installs the image into the root directory, which exists."""
+
+    def is_declared(self) -> bool:
+        """Whether the start of the machine keeps it in sync with the image."""
+        return False
+
+    def is_installed(self) -> bool:
+        return True

@@ -2,21 +2,20 @@
 
 import os
 import shutil
+import time
 from pathlib import Path
 
 from . import network, rootfs
 from .config import GUEST_ID, UID_RANGE, Error, Machine
+from .distros import DISTROS, get_distro
 from .run import is_successful, run
 
 NSPAWN_DIR = Path("/run/systemd/nspawn")
 UNIT_DIR = Path("/run/systemd/system")
-HOST_PROXYD = (
-    Path("/usr/lib/systemd/systemd-socket-proxyd"),
-    Path("/run/current-system/systemd/lib/systemd/systemd-socket-proxyd"),
-)
-GUEST_PROXYD = {"garuda": HOST_PROXYD[0], "nixos": HOST_PROXYD[1]}
+HOST_PROXYD = tuple(distro.socket_proxyd for distro in DISTROS.values())
 RENDER_DRIVERS = ("amdgpu", "i915", "xe")
 KVM = Path("/dev/kvm")
+BOOT_TIMEOUT = 60
 
 
 # Docker may only mount sysfs if a complete one is visible, and nspawn hides parts of /sys
@@ -142,7 +141,7 @@ def _write_ports(machine: Machine) -> list[str]:
         (guest / f"{guest_unit}.socket").write_text(_render_socket_unit(f"127.0.0.1:{port}"))
         (guest / f"{guest_unit}.service").write_text(
             _render_proxy_unit(
-                GUEST_PROXYD[machine.distro], f"/run/systemd-claude/port-{port}.sock"
+                get_distro(machine).socket_proxyd, f"/run/systemd-claude/port-{port}.sock"
             )
         )
     wants = " ".join(f"systemd-claude-port-{port}.socket" for port in machine.ports)
@@ -183,6 +182,20 @@ def start(machine: Machine, program: str) -> None:
     if sockets:
         run("systemctl", "restart", *sockets)
     run("systemctl", "start", machine.unit)
+    _wait_until_booted(machine)
+
+
+def _wait_until_booted(machine: Machine) -> None:
+    """The unit is active as soon as the boot begins, sessions need the user manager."""
+    guest = f"--machine={machine.guest_user}@{machine.name}"
+    for _ in range(BOOT_TIMEOUT):
+        if is_successful("systemctl", guest, "--user", "is-active", "default.target"):
+            return
+        time.sleep(1)
+    raise Error(
+        f"{machine.name} did not boot in {BOOT_TIMEOUT} seconds, "
+        f"see: sudo journalctl --machine={machine.name}"
+    )
 
 
 def stop(machine: Machine) -> None:

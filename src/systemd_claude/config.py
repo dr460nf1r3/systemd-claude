@@ -18,6 +18,7 @@ UID_BASE_MIN = 0x80000
 UID_RANGE = 0x10000
 SLOTS = 4096
 NETWORK = IPv4Network("10.91.0.0/18")
+DISTRO_NAMES = ("garuda", "nixos")
 
 # "ve-" plus the name must fit into the 15 characters of an interface name
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
@@ -58,8 +59,8 @@ class Machine:
     def __post_init__(self) -> None:
         if not NAME_PATTERN.fullmatch(self.name):
             raise Error(f"machine name {self.name!r} must match {NAME_PATTERN.pattern}")
-        if self.distro not in ("nixos", "garuda"):
-            raise Error(f"distro must be nixos or garuda, not {self.distro!r}")
+        if self.distro not in DISTRO_NAMES:
+            raise Error(f"distro must be {' or '.join(DISTRO_NAMES)}, not {self.distro!r}")
         for share in self.shares:
             if not share.startswith("/") or re.search(r"[\s:\\%]", share):
                 raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")

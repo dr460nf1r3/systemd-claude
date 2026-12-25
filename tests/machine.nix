@@ -168,7 +168,7 @@ in
 
     with subtest("the first start installs the declared system"):
         host.succeed(alice("systemd-claude start test"))
-        host.wait_until_succeeds("systemctl -M claude@test --user is-active default.target")
+        host.succeed(guest("true"))
 
     with subtest("modules extend the default guest"):
         host.succeed(guest("grep extended /etc/marker"))

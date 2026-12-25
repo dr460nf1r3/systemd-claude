@@ -100,6 +100,8 @@ $ systemd-claude create garuda --image <image_builder>/mkosi.output/garuda-nspaw
 
 where `<image_builder>` is the checkout of image-builder. This updates the packages and installs `claude-code` and kwin-mcp, so it needs network access. Update the machine from inside with _garuda-update_.
 
+The pacman hooks for the initramfs, the boot loader and Secure Boot are turned off, because a machine boots without them (`/etc/systemd-claude/pacman-hooks`).
+
 ### Claude Code
 
 Change to a directory in one of the shares and run:

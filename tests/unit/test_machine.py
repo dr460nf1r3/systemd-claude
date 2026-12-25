@@ -72,7 +72,7 @@ def test_kvm_is_off_by_default():
 
 def test_start_writes_units_before_starting(units, owner, commands):
     owner(1000, 100)
-    commands.failing.append("is-active")
+    commands.failing.append("is-active --quiet")
     share = units / "share"
     share.mkdir()
     test = make_machine(shares=[str(share)], ports=[8123], render_node="none")
@@ -84,10 +84,11 @@ def test_start_writes_units_before_starting(units, owner, commands):
     assert "ExecStartPre=/bin/systemd-claude hook prepare test" in dropin.read_text()
     assert "PrivateUsersOwnership=map" in (units / "nspawn/test.nspawn").read_text()
     assert "127.0.0.1:8123" in (units / "units/systemd-claude-test-port-8123.service").read_text()
-    assert commands.lines()[-3:] == [
+    assert commands.lines()[-4:] == [
         "systemctl daemon-reload",
         "systemctl restart systemd-claude-test-port-8123.socket",
         "systemctl start systemd-nspawn@test.service",
+        "systemctl --machine=claude@test --user is-active default.target",
     ]
 
     machine.stop(test)
@@ -120,3 +121,13 @@ def test_prepare_mounts_shares_with_idmap(units, owner, commands):
     assert mount[4:] == ["/data/Projects", str(test.runtime / "shares/0")]
     assert "Gateway=" in (test.runtime / "host0.network").read_text()
     assert f"unshare --net mount --types sysfs sysfs {test.runtime}/sysfs" in commands.lines()
+
+
+def test_start_reports_a_machine_that_does_not_boot(units, owner, commands, monkeypatch):
+    owner(1000, 100)
+    commands.failing.append("is-active")
+    monkeypatch.setattr(machine.time, "sleep", lambda _seconds: None)
+    test = make_machine(render_node="none")
+    (test.root / "etc").mkdir(parents=True)
+    with pytest.raises(Error, match="did not boot"):
+        machine.start(test, "/bin/systemd-claude")

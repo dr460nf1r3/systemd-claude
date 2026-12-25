@@ -4,10 +4,12 @@ import shutil
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from . import config, machine, network, rootfs, wayland
-from .config import Error, Machine
+from .config import DISTRO_NAMES, Error, Machine
+from .distros import get_distro
 from .run import capture_output, is_successful, run
 
 GUEST_DESKTOP = "systemd-claude-desktop.service"
@@ -81,11 +83,11 @@ def create(args: argparse.Namespace) -> None:
     target = build_machine(args) if args.image else config.load_machine(args.name)
     config.require_unique_slot(target)
 
-    system = [str(rootfs.build_nixos(target))] if target.distro == "nixos" else []
+    image = get_distro(target).build_image()
     if args.image:
         as_root("hook", "configure", target.name, stdin=target.to_toml())
     try:
-        as_root("hook", "create", target.name, *system)
+        as_root("hook", "create", target.name, image)
     except Error:
         if args.image:
             as_root("hook", "unconfigure", target.name)
@@ -96,11 +98,12 @@ def create(args: argparse.Namespace) -> None:
 def update(args: argparse.Namespace) -> None:
     require_user()
     target = config.load_machine(args.name)
-    if target.distro != "nixos":
-        raise Error("update a Garuda machine from inside with garuda-update")
+    distro = get_distro(target)
+    if distro.update_hint:
+        raise Error(distro.update_hint)
     if machine.is_running(target):
         raise Error(f"{target.name} is running, stop it first")
-    as_root("hook", "update", target.name, str(rootfs.build_nixos(target)))
+    as_root("hook", "update", target.name, distro.build_image())
 
 
 def start(args: argparse.Namespace) -> None:
@@ -184,6 +187,11 @@ def list_machines(_args: argparse.Namespace) -> None:
         print(f"{target.name:12} {target.distro:7} {state:8} {' '.join(target.shares)}")
 
 
+def load_built(args: argparse.Namespace) -> Machine:
+    """The machine with the image that build_image() returned to the calling user."""
+    return replace(config.load_machine(args.name), image=args.image)
+
+
 def configure(args: argparse.Namespace) -> None:
     config.CREATED_DIR.mkdir(mode=0o755, exist_ok=True)
     (config.CREATED_DIR / f"{args.name}.toml").write_text(sys.stdin.read())
@@ -206,8 +214,8 @@ def serve_wayland(args: argparse.Namespace) -> None:
 HOOKS: dict[str, Command] = {
     "configure": configure,
     "unconfigure": unconfigure,
-    "create": lambda args: rootfs.create(config.load_machine(args.name), args.system),
-    "update": lambda args: rootfs.install_nixos(config.load_machine(args.name), args.system),
+    "create": lambda args: rootfs.create(load_built(args)),
+    "update": lambda args: get_distro(load_built(args)).install(),
     "remove": delete,
     "prepare": lambda args: machine.prepare(config.load_machine(args.name)),
     "network": lambda args: network.configure_network(config.load_machine(args.name)),
@@ -232,7 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="<flake>#<nixosConfiguration>, or a Garuda root directory or tar archive, "
         "not needed for machines declared in /etc/systemd-claude",
     )
-    sub.add_argument("--distro", choices=("nixos", "garuda"), help="default: guessed from --image")
+    sub.add_argument("--distro", choices=DISTRO_NAMES, help="default: guessed from --image")
     sub.add_argument("--share", action="append", default=[], help="writable directory, repeatable")
     sub.add_argument(
         "--port", action="append", default=[], type=int, help="host loopback TCP port, repeatable"
@@ -278,7 +286,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = commands.add_parser("hook")
     sub.add_argument("action", choices=HOOKS)
     sub.add_argument("name")
-    sub.add_argument("system", nargs="?", type=Path)
+    sub.add_argument("image", nargs="?")
     sub.set_defaults(function=lambda args: HOOKS[args.action](args))
     return main_parser
 
