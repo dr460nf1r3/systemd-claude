@@ -83,6 +83,9 @@ def build_machine(args: argparse.Namespace) -> Machine:
         ports=args.port,
         render_node=args.render_node,
         kvm=args.kvm,
+        memory=args.memory,
+        cpus=args.cpus,
+        tasks=args.tasks,
         allow_domains=args.allow_domain,
         block_domains=args.block_domain,
         allow_networks=args.allow_network,
@@ -322,6 +325,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
     sub.add_argument("--kvm", action="store_true", help="give the machine access to KVM")
+    sub.add_argument("--memory", default="", help="limit of RAM, for example 16G or 50%%")
+    sub.add_argument("--cpus", default=0, type=int, help="limit of CPU time in cores")
+    sub.add_argument("--tasks", default=0, type=int, help="limit of processes and threads")
     sub.add_argument(
         "--allow-domain",
         action="append",

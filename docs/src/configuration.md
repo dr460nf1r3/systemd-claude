@@ -24,10 +24,17 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `block_networks`   | private networks | IPv4 networks that are not reachable                                         |
 | `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`    |
 | `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests       |
+| `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                 |
+| `cpus`             | `0`              | limit of CPU time in cores                                                   |
+| `tasks`            | `0`              | limit of processes and threads                                               |
 | `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code             |
 | `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt) |
 
 `distro`, `image` and `owner` are required. The paths in `shares` and `read_only_shares` must be absolute and cannot contain spaces, `:`, `\` or `%`.
+
+## Resource limits
+
+`memory`, `cpus` and `tasks` limit the machine as a whole, so that a large build cannot slow down the host. An empty value or 0 means no limit. If the machine reaches the memory limit, the kernel kills a process in it. Programs in the machine still see all cores and the full RAM of the host, so a build may start more jobs than the limit has room for.
 
 ## Example
 
@@ -53,6 +60,9 @@ kvm = true
 | `--port`            | `ports`            |
 | `--render-node`     | `render_node`      |
 | `--kvm`             | `kvm`              |
+| `--memory`          | `memory`           |
+| `--cpus`            | `cpus`             |
+| `--tasks`           | `tasks`            |
 | `--allow-domain`    | `allow_domains`    |
 | `--block-domain`    | `block_domains`    |
 | `--allow-network`   | `allow_networks`   |

@@ -119,6 +119,25 @@ let
           description = "Whether the machine can use KVM of the host (`/dev/kvm`), for example for QEMU.";
         };
 
+        memory = mkOption {
+          type = types.str;
+          default = "";
+          example = "16G";
+          description = "Limit of RAM, as a size or a percentage of the host's RAM. Empty for none.";
+        };
+
+        cpus = mkOption {
+          type = types.ints.unsigned;
+          default = 0;
+          description = "Limit of CPU time in cores. 0 for none.";
+        };
+
+        tasks = mkOption {
+          type = types.ints.unsigned;
+          default = 0;
+          description = "Limit of processes and threads. 0 for the default of systemd-nspawn.";
+        };
+
         claude_args = listOption types.str "Arguments that `systemd-claude run` always passes to claude.";
 
         prompt = mkOption {

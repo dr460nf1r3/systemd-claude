@@ -145,6 +145,8 @@ in
         block_domains = [ "blocked.allowed.test" ];
         render_node = "/dev/dri/renderD128";
         kvm = true;
+        memory = "4G";
+        cpus = 7;
       };
     };
   };
@@ -209,6 +211,10 @@ in
 
     with subtest("prebuilt binaries run"):
         host.succeed(guest("foreign-hello"))
+
+    with subtest("limits"):
+        limits = host.succeed("systemctl show systemd-nspawn@test --property=MemoryMax,CPUQuotaPerSecUSec")
+        assert "MemoryMax=4294967296" in limits and "CPUQuotaPerSecUSec=7s" in limits, limits
 
     with subtest("KVM"):
         host.succeed(guest("test -r /dev/kvm -a -w /dev/kvm"))

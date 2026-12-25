@@ -107,6 +107,12 @@ def render_service_dropin(machine: Machine, devices: list[Path], program: str) -
         f"ExecStopPost={program} hook cleanup {machine.name}",
     ]
     lines += [f"DeviceAllow={device} rw" for device in devices]
+    if machine.memory:
+        lines.append(f"MemoryMax={machine.memory}")
+    if machine.cpus:
+        lines.append(f"CPUQuota={machine.cpus * 100}%")
+    if machine.tasks:
+        lines.append(f"TasksMax={machine.tasks}")
     return "\n".join([*lines, ""])
 
 

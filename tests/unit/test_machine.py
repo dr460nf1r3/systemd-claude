@@ -143,3 +143,15 @@ def test_read_only_shares_are_bound_read_only(host):
 def test_a_share_is_either_writable_or_read_only():
     with pytest.raises(Error, match="read_only_shares"):
         make_machine(shares=["/data"], read_only_shares=["/data"])
+
+
+def test_limits():
+    text = machine.render_service_dropin(make_machine(memory="16G", cpus=4, tasks=2000), [], "x")
+    assert text.endswith("MemoryMax=16G\nCPUQuota=400%\nTasksMax=2000\n")
+    assert "Max" not in machine.render_service_dropin(make_machine(), [], "x")
+
+
+@pytest.mark.parametrize("values", [{"memory": "lots"}, {"memory": "0"}, {"cpus": -1}])
+def test_rejects_limits(values):
+    with pytest.raises(Error):
+        make_machine(**values)

@@ -22,6 +22,7 @@ DISTRO_NAMES = ("garuda", "nixos")
 
 # "ve-" plus the name must fit into the 15 characters of an interface name
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
+MEMORY_PATTERN = re.compile(r"[1-9][0-9]*[KMGT%]")
 DOMAIN_PATTERN = re.compile(r"[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?")
 
 # RFC 1918, carrier-grade NAT (also Tailscale) and link-local addresses
@@ -55,6 +56,9 @@ class Machine:
     block_networks: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     render_node: str = "auto"
     kvm: bool = False
+    memory: str = ""
+    cpus: int = 0
+    tasks: int = 0
     claude_args: list[str] = field(default_factory=list)
     prompt: str = ""
 
@@ -63,11 +67,24 @@ class Machine:
             raise Error(f"machine name {self.name!r} must match {NAME_PATTERN.pattern}")
         if self.distro not in DISTRO_NAMES:
             raise Error(f"distro must be {' or '.join(DISTRO_NAMES)}, not {self.distro!r}")
+        self._check_shares()
+        self._check_limits()
+        self._check_network()
+
+    def _check_shares(self) -> None:
         if both := set(self.shares) & set(self.read_only_shares):
             raise Error(f"{', '.join(sorted(both))}: in shares and read_only_shares")
         for share in self.all_shares:
             if not share.startswith("/") or re.search(r"[\s:\\%]", share):
                 raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")
+
+    def _check_limits(self) -> None:
+        if self.memory and not MEMORY_PATTERN.fullmatch(self.memory):
+            raise Error(f"memory {self.memory!r} must be a size such as 16G or 50%")
+        if self.cpus < 0 or self.tasks < 0:
+            raise Error("cpus and tasks must not be negative")
+
+    def _check_network(self) -> None:
         for domain in (*self.allow_domains, *self.block_domains):
             if not DOMAIN_PATTERN.fullmatch(domain):
                 raise Error(f"domain {domain!r} must be a plain name, it includes its subdomains")
@@ -145,10 +162,13 @@ class Machine:
             "block_networks": self.block_networks,
             "render_node": self.render_node,
             "kvm": self.kvm,
+            "memory": self.memory,
+            "cpus": self.cpus,
+            "tasks": self.tasks,
             "claude_args": self.claude_args,
             "prompt": self.prompt,
         }
-        # JSON strings, booleans and arrays of strings or integers are valid TOML, but not the
+        # JSON strings, integers, booleans and arrays of them are valid TOML, but not the
         # surrogate pairs that JSON escapes emoji with
         return "".join(
             f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in values.items()
