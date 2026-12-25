@@ -25,6 +25,8 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `allow_networks`   | `[]`             | IPv4 networks that are always reachable                                      |
 | `block_networks`   | private networks | IPv4 networks that are not reachable                                         |
 | `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`    |
+| `window_size`      | `"1600x900"`     | width and height of the desktop                                              |
+| `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                        |
 | `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests       |
 | `ephemeral`        | `false`          | whether all changes are lost when the machine stops                          |
 | `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                 |
@@ -101,6 +103,8 @@ kvm = true
 | `--protect`         | `read_only_files`  |
 | `--port`            | `ports`            |
 | `--render-node`     | `render_node`      |
+| `--window-size`     | `window_size`      |
+| `--window-scale`    | `window_scale`     |
 | `--kvm`             | `kvm`              |
 | `--ephemeral`       | `ephemeral`        |
 | `--memory`          | `memory`           |

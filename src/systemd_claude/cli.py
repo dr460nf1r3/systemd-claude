@@ -7,9 +7,11 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO
 
-from . import config, doctor, machine, network, rootfs, snapshots, status, wayland
+from . import config, desktop, doctor, machine, network, rootfs, snapshots, status, wayland
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
 from .prompt import render_prompt
@@ -86,6 +88,8 @@ def build_machine(args: argparse.Namespace) -> Machine:
         read_only_files=args.protect,
         ports=args.port,
         render_node=args.render_node,
+        window_size=args.window_size,
+        window_scale=args.window_scale,
         kvm=args.kvm,
         ephemeral=args.ephemeral,
         memory=args.memory,
@@ -212,7 +216,7 @@ def remove(args: argparse.Namespace) -> None:
     as_root("hook", "remove", target.name)
 
 
-def desktop(args: argparse.Namespace) -> None:
+def open_desktop(args: argparse.Namespace) -> None:
     require_user()
     target = config.load_machine(args.name)
     if machine.find_render_node(target) is None:
@@ -220,9 +224,24 @@ def desktop(args: argparse.Namespace) -> None:
             "KWin needs a GPU for the desktop, set render_node to its /dev/dri/renderD* path"
         )
     ensure_started(target)
-    ensure_socket(target)
-    run("sudo", "systemctl", f"--machine={target.guest_user}@{target.name}", "--user",
-        "start", status.DESKTOP_UNIT)  # fmt: skip
+    if not args.headless:
+        ensure_socket(target)
+    desktop.start(target, headless=args.headless)
+
+
+def take_screenshot(args: argparse.Namespace) -> None:
+    require_user()
+    target = config.load_machine(args.name)
+    if not machine.is_running(target) or not desktop.is_active(target):
+        raise Error(f"no desktop, start it with: systemd-claude desktop {target.name}")
+    now = datetime.now().astimezone()
+    path = args.file or Path(f"{target.name}-{now:%Y%m%d-%H%M%S}.png")
+    with path.open("xb") as file:
+        status_code = run_in_guest(target, ["bash", "-c", desktop.SCREENSHOT], Path("/"), file)
+    if status_code != 0:
+        path.unlink()
+        raise Error("Spectacle did not take a screenshot")
+    print(path)
 
 
 def find_shared_directory(target: Machine) -> Path:
@@ -232,13 +251,16 @@ def find_shared_directory(target: Machine) -> Path:
     return directory
 
 
-def run_in_guest(target: Machine, command: list[str], directory: Path) -> int:
+def run_in_guest(
+    target: Machine, command: list[str], directory: Path, output: BinaryIO | None = None
+) -> int:
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
         ensure_socket(target)
+    terminal = "--pty" if sys.stdin.isatty() and not output else "--pipe"
     return run(
         "sudo", "systemd-run", f"--machine={target.guest_user}@{target.name}", "--user",
-        "--quiet", "--collect", "--wait", "--pty" if sys.stdin.isatty() else "--pipe",
+        "--quiet", "--collect", "--wait", terminal,
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
         # Otherwise systemd replaces $NAME in the arguments
@@ -249,7 +271,7 @@ def run_in_guest(target: Machine, command: list[str], directory: Path) -> int:
         # kwin_wayland_wrapper numbers its socket from 1
         "--setenv=WAYLAND_DISPLAY=wayland-1",
         "--", "/usr/bin/env", "bash", "-lc", 'exec "$@"', "bash", *command,
-        check=False,
+        check=False, stdout=output,
     ).returncode  # fmt: skip
 
 
@@ -280,13 +302,17 @@ def run_in_copy(source: Machine, arguments: list[str]) -> int:
 
 
 def start_claude(target: Machine, arguments: list[str]) -> int:
+    directory = find_shared_directory(target)
+    ensure_started(target)
+    if machine.find_render_node(target):
+        desktop.start(target, headless=True)
     claude = [
         "claude",
         "--mcp-config=/etc/systemd-claude/mcp.json",
         f"--append-system-prompt={render_prompt(target)}",
         *target.claude_args,
     ]
-    return run_in_guest(target, [*claude, *arguments], find_shared_directory(target))
+    return run_in_guest(target, [*claude, *arguments], directory)
 
 
 def shell(args: argparse.Namespace) -> int:
@@ -452,6 +478,8 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         "--port", action="append", default=[], type=int, help="host loopback TCP port, repeatable"
     )
     sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
+    sub.add_argument("--window-size", default="1600x900", help="size of the desktop")
+    sub.add_argument("--window-scale", default=1.0, type=float, help="scaling of the desktop")
     sub.add_argument("--kvm", action="store_true", help="give the machine access to KVM")
     sub.add_argument(
         "--ephemeral", action="store_true", help="discard all changes when the machine stops"
@@ -505,7 +533,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     command("start", start, "start a machine")
     command("stop", stop, "stop a machine")
-    command("desktop", desktop, "open the Plasma desktop of a machine in a window")
+    sub = command("desktop", open_desktop, "open the Plasma desktop of a machine in a window")
+    sub.add_argument("--headless", action="store_true", help="run it without a window")
+    sub = command("screenshot", take_screenshot, "save a picture of the desktop on the host")
+    sub.add_argument("file", nargs="?", type=Path, help="default: a PNG in the current directory")
     command("update", update, "take a snapshot of a stopped machine and update it")
     command("prompt", print_prompt, "show what Claude Code is told about a machine")
 

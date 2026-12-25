@@ -3,6 +3,7 @@
 import os
 import shutil
 import time
+from importlib import resources
 from pathlib import Path
 
 from . import network, protection, rootfs
@@ -109,6 +110,10 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
     lines += [
         f"BindReadOnly={runtime}/claude/{entry}:{GUEST_CLAUDE_CONFIG}/{entry}"
         for entry in machine.claude_config
+    ]
+    lines += [
+        f"BindReadOnly={runtime}/files/{name}:{path}"
+        for name, path in get_distro(machine).files.items()
     ]
     for port in machine.ports:
         for suffix in ("socket", "service"):
@@ -286,6 +291,11 @@ def stop(machine: Machine) -> None:
 def prepare(machine: Machine) -> None:
     cleanup(machine)
     (machine.runtime / "host0.network").write_text(network.render_guest_network(machine))
+    files = machine.runtime / "files"
+    files.mkdir(exist_ok=True)
+    for name in get_distro(machine).files:
+        content = resources.files("systemd_claude").joinpath("data", name).read_text()
+        (files / name).write_text(content)
     sysfs = machine.runtime / "sysfs"
     sysfs.mkdir(exist_ok=True)
     # An empty network namespace, so that it does not list the interfaces of the host

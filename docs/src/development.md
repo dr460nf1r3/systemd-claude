@@ -23,6 +23,7 @@ Everything that depends on the distribution of a machine is in one class in `src
 | `install()`       | installs the image into the empty root directory                          |
 | `socket_proxyd`   | path of _systemd-socket-proxyd_ in the machine                            |
 | `prompt`          | tells Claude Code how to install packages                                 |
+| `files`           | files of the package that are mounted into the machine                    |
 | `uses_host_store` | whether `claude_config` adds the host's `/nix/store/`                     |
 | `update_command`  | command that updates the machine from inside, empty if the image is built |
 | `build_image()`   | builds the image as the user, by default the image is used as it is       |

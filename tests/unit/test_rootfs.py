@@ -66,7 +66,6 @@ def test_garuda_is_provisioned(host, commands, image, monkeypatch):
 
     root = target.root
     assert "NOPASSWD" in (root / "etc/sudoers.d/50-systemd-claude").read_text()
-    assert "kwin-mcp" in (root / "etc/systemd-claude/mcp.json").read_text()
     assert (root / "etc/resolv.conf").is_symlink()
     hooks = root / "etc/systemd-claude/pacman-hooks"
     assert str((hooks / "90-dracut-install.hook").readlink()) == "/dev/null"

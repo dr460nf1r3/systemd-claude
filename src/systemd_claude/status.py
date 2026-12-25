@@ -2,11 +2,10 @@
 
 from pathlib import Path
 
-from . import machine, snapshots
+from . import desktop, machine, snapshots
 from .config import GUEST_ID, Machine
 from .run import capture_output
 
-DESKTOP_UNIT = "systemd-claude-desktop.service"
 PROC = Path("/proc")
 
 
@@ -14,13 +13,14 @@ def find_activity(target: Machine) -> list[str]:
     """Everything that a restart of the machine would interrupt."""
     units = capture_output(
         "systemctl", f"--machine={target.guest_user}@{target.name}", "--user", "list-units",
-        "--plain", "--no-legend", "--state=active,activating", "run-*.service", DESKTOP_UNIT,
+        "--plain", "--no-legend", "--state=active,activating", "run-*.service", desktop.UNIT,
     ).splitlines()  # fmt: skip
     names = [line.split()[0] for line in units if line.strip()]
     activity = []
-    if DESKTOP_UNIT in names:
-        activity.append("the desktop")
-        names.remove(DESKTOP_UNIT)
+    if desktop.UNIT in names:
+        names.remove(desktop.UNIT)
+        if not desktop.is_headless(target):
+            activity.append("the desktop")
     if names:
         activity.append(f"{len(names)} session(s)")
     if _has_background_jobs(target, names):

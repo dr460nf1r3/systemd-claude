@@ -99,11 +99,9 @@ in
 
     systemd.user.services = {
       systemd-claude-desktop = {
-        description = "Plasma desktop in a window on the host";
-        unitConfig.ConditionPathExists = "/run/systemd-claude/wayland-0";
+        description = "Plasma desktop for Claude Code";
 
         environment = {
-          WAYLAND_DISPLAY = "/run/systemd-claude/wayland-0";
           XDG_SESSION_TYPE = "wayland";
           XDG_CURRENT_DESKTOP = "KDE";
           KWIN_SCREENSHOT_NO_PERMISSION_CHECKS = "1";
@@ -112,6 +110,7 @@ in
         };
 
         serviceConfig = {
+          EnvironmentFile = "/run/systemd-claude/desktop.env";
           ExecStartPre = "-${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true";
           ExecStart = ''${lib.getExe pkgs.bash} -lc "exec startplasma-wayland"'';
           ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service";
@@ -120,16 +119,16 @@ in
 
       plasma-kwin_wayland = {
         overrideStrategy = "asDropin";
-        environment = {
-          # startplasma does not pass WAYLAND_DISPLAY on to the units
-          WAYLAND_DISPLAY = "/run/systemd-claude/wayland-0";
-          PATH = lib.mkForce null;
-        };
+        environment.PATH = lib.mkForce null;
 
-        serviceConfig.ExecStart = [
-          ""
-          "${pkgs.kdePackages.kwin}/bin/kwin_wayland_wrapper --xwayland --no-lockscreen --width 1600 --height 900"
-        ];
+        serviceConfig = {
+          # startplasma does not pass WAYLAND_DISPLAY on to the units
+          EnvironmentFile = "/run/systemd-claude/desktop.env";
+          ExecStart = [
+            ""
+            "${pkgs.kdePackages.kwin}/bin/kwin_wayland_wrapper --xwayland --no-lockscreen $KWIN_ARGUMENTS"
+          ];
+        };
       };
     };
 

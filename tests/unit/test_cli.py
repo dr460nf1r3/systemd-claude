@@ -279,3 +279,18 @@ def test_ephemeral_machines_are_not_updated(call, commands):
     declare(ephemeral=True)
     commands.failing.append("is-active")
     assert "would lose the update" in call("update", "test")
+
+
+def test_screenshot_needs_a_desktop(call, commands, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    declare()
+    commands.failing.append("desktop.service")
+    assert "no desktop" in call("screenshot", "test")
+    assert list(tmp_path.glob("*.png")) == []
+
+
+def test_failed_screenshot_leaves_no_file(call, commands, tmp_path):
+    declare()
+    commands.failing.append("spectacle")
+    assert "did not take" in call("screenshot", "test", str(tmp_path / "x.png"))
+    assert not (tmp_path / "x.png").exists()

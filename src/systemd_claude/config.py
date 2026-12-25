@@ -24,6 +24,8 @@ DISTRO_NAMES = ("garuda", "nixos")
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
 # No leading dot, so .credentials.json cannot be shared
 CLAUDE_CONFIG_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+MIN_SCALE, MAX_SCALE = 0.5, 4
+WINDOW_SIZE_PATTERN = re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")
 MEMORY_PATTERN = re.compile(r"[1-9][0-9]*[KMGT%]")
 DOMAIN_PATTERN = re.compile(r"[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?")
 
@@ -59,6 +61,8 @@ class Machine:
     allow_networks: list[str] = field(default_factory=list)
     block_networks: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
     render_node: str = "auto"
+    window_size: str = "1600x900"
+    window_scale: float = 1.0
     kvm: bool = False
     ephemeral: bool = False
     memory: str = ""
@@ -75,6 +79,7 @@ class Machine:
             raise Error(f"distro must be {' or '.join(DISTRO_NAMES)}, not {self.distro!r}")
         self._check_shares()
         self._check_limits()
+        self._check_window()
         self._check_network()
 
     def _check_shares(self) -> None:
@@ -95,6 +100,12 @@ class Machine:
             raise Error(f"memory {self.memory!r} must be a size such as 16G or 50%")
         if self.cpus < 0 or self.tasks < 0:
             raise Error("cpus and tasks must not be negative")
+
+    def _check_window(self) -> None:
+        if not WINDOW_SIZE_PATTERN.fullmatch(self.window_size):
+            raise Error(f"window_size {self.window_size!r} must look like 1600x900")
+        if not MIN_SCALE <= self.window_scale <= MAX_SCALE:
+            raise Error(f"window_scale must be between {MIN_SCALE} and {MAX_SCALE}")
 
     def _check_network(self) -> None:
         for domain in (*self.allow_domains, *self.block_domains):
@@ -153,6 +164,11 @@ class Machine:
         return self.runtime / "applied.toml"
 
     @property
+    def desktop_environment(self) -> Path:
+        """Read by the units of the desktop in the machine."""
+        return self.exchange / "desktop.env"
+
+    @property
     def unit(self) -> str:
         return f"systemd-nspawn@{self.name}.service"
 
@@ -180,6 +196,8 @@ class Machine:
             "allow_networks": self.allow_networks,
             "block_networks": self.block_networks,
             "render_node": self.render_node,
+            "window_size": self.window_size,
+            "window_scale": self.window_scale,
             "kvm": self.kvm,
             "ephemeral": self.ephemeral,
             "memory": self.memory,

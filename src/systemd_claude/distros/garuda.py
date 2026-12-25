@@ -1,4 +1,3 @@
-from importlib import resources
 from pathlib import Path
 
 from systemd_claude.config import GUEST_ID, UID_RANGE, Error
@@ -41,6 +40,11 @@ HOOK_DIR = "etc/systemd-claude/pacman-hooks"
 class Garuda(Distro):
     socket_proxyd = Path("/usr/lib/systemd/systemd-socket-proxyd")
     update_command = ("garuda-update",)
+    files = {  # noqa: RUF012
+        "mcp.json": "/etc/systemd-claude/mcp.json",
+        "desktop.service": "/etc/systemd/user/systemd-claude-desktop.service",
+        "kwin.conf": "/etc/systemd/user/plasma-kwin_wayland.service.d/50-systemd-claude.conf",
+    }
     prompt = (
         "The system is Garuda Linux, which is based on Arch Linux. Install packages with "
         "sudo pacman -S --needed --noconfirm <package>."
@@ -52,7 +56,6 @@ class Garuda(Distro):
         self._install_packages()
         self._create_user()
         self._install_kwin_mcp()
-        self._write_files()
         self._configure_units()
 
     def _unpack(self) -> None:
@@ -98,14 +101,6 @@ class Garuda(Distro):
         archive = f"https://github.com/isac322/kwin-mcp/archive/{KWIN_MCP_REVISION}.tar.gz"
         self._run(f"{KWIN_MCP_VENV}/bin/pip", "install", f"kwin-mcp @ {archive}")
         self._run("ln", "--symbolic", f"{KWIN_MCP_VENV}/bin/kwin-mcp", "/usr/local/bin/kwin-mcp")
-
-    def _write_files(self) -> None:
-        for name, path in (
-            ("mcp.json", "etc/systemd-claude/mcp.json"),
-            ("desktop.service", "etc/systemd/user/systemd-claude-desktop.service"),
-            ("kwin.conf", "etc/systemd/user/plasma-kwin_wayland.service.d/50-systemd-claude.conf"),
-        ):
-            self._write(path, resources.files("systemd_claude").joinpath("data", name).read_text())
 
     def _configure_units(self) -> None:
         root = self.machine.root

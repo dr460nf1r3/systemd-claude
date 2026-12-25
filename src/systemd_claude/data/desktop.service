@@ -1,9 +1,8 @@
 [Unit]
-Description=Plasma desktop in a window on the host
-ConditionPathExists=/run/systemd-claude/wayland-0
+Description=Plasma desktop for Claude Code
 
 [Service]
-Environment=WAYLAND_DISPLAY=/run/systemd-claude/wayland-0
+EnvironmentFile=/run/systemd-claude/desktop.env
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_CURRENT_DESKTOP=KDE
 Environment=KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1

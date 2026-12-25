@@ -64,9 +64,9 @@ def _describe_desktop(machine: Machine) -> str:
     if machine.render_node == "none":
         return "There is no graphical desktop, because the machine has no GPU."
     return (
-        "The kwin MCP server controls a KDE Plasma desktop, which the user sees in a window. "
-        "Use it to start and test graphical applications. If it cannot connect, ask the user "
-        f"to run on the host: systemd-claude desktop {machine.name}"
+        "The kwin MCP server controls a KDE Plasma desktop. Use it to start and test graphical "
+        "applications. The desktop runs in the background, unless the user opens it in a window "
+        f"with: systemd-claude desktop {machine.name}"
     )
 
 

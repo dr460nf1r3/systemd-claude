@@ -39,7 +39,11 @@ Accessibility is switched on in the desktop, so kwin-mcp can read the controls o
 > [!NOTE]
 > Closing the window ends the desktop session and all applications in it. Minimize the window if Claude Code is still using it.
 
-Claude Code also works without the desktop. Only kwin-mcp needs it.
+If the desktop is not open, `systemd-claude run` starts it without a window, so that Claude Code can always test graphical applications. Opening the window ends this desktop and starts a new one, because KWin cannot move a running session into a window. Applications that Claude Code has opened are closed. To start the desktop without a window yourself, add `--headless`.
+
+`systemd-claude screenshot claude` saves a picture of the desktop in the current directory of the host. It works with and without a window.
+
+The size and the scaling are set with `window_size` and `window_scale`. They apply when the desktop is started the next time after the restart of the machine.
 
 ## Shell
 
@@ -125,6 +129,7 @@ To discard the changes of a machine on every stop, set `ephemeral` to `true` in 
 | `systemd-claude run <name> [arguments]`         | runs Claude Code in the current directory                                           |
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
+| `systemd-claude screenshot <name> [file]`       | saves a picture of the desktop on the host                                          |
 | `systemd-claude start <name>`                   | starts a machine and waits until it has booted                                      |
 | `systemd-claude status <name>`                  | shows the state of a machine                                                        |
 | `systemd-claude blocked <name>`                 | lists domains that the filter refused                                               |

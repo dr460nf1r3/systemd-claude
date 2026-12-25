@@ -14,6 +14,9 @@ class Distro(ABC):
     prompt: ClassVar[str]
     # Whether the machine sees the store of the host, which files of Home Manager link to
     uses_host_store: ClassVar[bool] = True
+    # Files in the package data with their path in the machine, mounted on every start, so
+    # that an update of systemd-claude reaches existing machines
+    files: ClassVar[dict[str, str]] = {}
     # Updates the machine from inside, without it the image is built and installed again
     update_command: ClassVar[tuple[str, ...]] = ()
 

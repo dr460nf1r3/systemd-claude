@@ -73,7 +73,10 @@ in
       };
     };
 
-    environment.systemPackages = [ pkgs.kdePackages.kwin ];
+    environment.systemPackages = [
+      pkgs.file
+      pkgs.kdePackages.kwin
+    ];
     hardware.graphics.enable = true;
 
     # KWin needs a render device, vgem provides one that renders in software
@@ -154,6 +157,7 @@ in
         allow_domains = [ "allowed.test" ];
         block_domains = [ "blocked.allowed.test" ];
         render_node = "/dev/dri/renderD128";
+        window_size = "1000x700";
         kvm = true;
         memory = "4G";
         cpus = 7;
@@ -272,6 +276,19 @@ in
         # systemd-run returns 1 if leftovers had to be killed, 124 is the timeout here
         status, _ = host.execute(guest("(trap \"\" TERM HUP; while :; do sleep 1; done) & sleep 1"), timeout=30)
         assert status != 124
+
+    with subtest("the desktop runs without a window"):
+        host.succeed(alice("systemd-claude desktop --headless test"))
+        try:
+            host.wait_until_succeeds(guest("pgrep -f '[p]lasmashell' && test -S $XDG_RUNTIME_DIR/wayland-1"), timeout=120)
+        except Exception:
+            print_logs()
+            raise
+        host.sleep(10)
+        host.succeed(alice("systemd-claude screenshot test headless.png"))
+        host.succeed("file /srv/share/headless.png | grep 'PNG image data, 1000 x 700'")
+        assert "nothing" in host.succeed(alice("systemd-claude status test"))
+        host.copy_from_machine("/srv/share/headless.png")
 
     with subtest("Plasma runs in a window on the host"):
         host.succeed(alice("systemd-claude desktop test"))

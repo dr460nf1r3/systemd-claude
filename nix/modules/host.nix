@@ -123,6 +123,18 @@ let
           description = "`auto` for the first AMD or Intel GPU, `none`, or a device path. The desktop needs one.";
         };
 
+        window_size = mkOption {
+          type = types.strMatching "[1-9][0-9]{2,4}x[1-9][0-9]{2,4}";
+          default = "1600x900";
+          description = "Width and height of the desktop in pixels.";
+        };
+
+        window_scale = mkOption {
+          type = types.numbers.between 0.5 4;
+          default = 1.0;
+          description = "Scaling of the desktop.";
+        };
+
         kvm = mkOption {
           type = types.bool;
           default = false;
