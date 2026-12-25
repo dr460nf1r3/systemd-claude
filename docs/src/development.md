@@ -18,15 +18,16 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 Everything that depends on the distribution of a machine is in one class in `src/systemd_claude/distros/`. The base class `Distro` in `base.py` describes what it has to provide:
 
-| Member           | Purpose                                                                   |
-| ---------------- | ------------------------------------------------------------------------- |
-| `install()`      | installs the image into the empty root directory                          |
-| `socket_proxyd`  | path of _systemd-socket-proxyd_ in the machine                            |
-| `prompt`         | tells Claude Code how to install packages                                 |
-| `update_command` | command that updates the machine from inside, empty if the image is built |
-| `build_image()`  | builds the image as the user, by default the image is used as it is       |
-| `is_declared()`  | whether the image is installed again when it changes                      |
-| `is_installed()` | whether the machine already contains the image                            |
+| Member            | Purpose                                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| `install()`       | installs the image into the empty root directory                          |
+| `socket_proxyd`   | path of _systemd-socket-proxyd_ in the machine                            |
+| `prompt`          | tells Claude Code how to install packages                                 |
+| `uses_host_store` | whether `claude_config` adds the host's `/nix/store/`                     |
+| `update_command`  | command that updates the machine from inside, empty if the image is built |
+| `build_image()`   | builds the image as the user, by default the image is used as it is       |
+| `is_declared()`   | whether the image is installed again when it changes                      |
+| `is_installed()`  | whether the machine already contains the image                            |
 
 Only `install()`, `socket_proxyd` and `prompt` are required. After `install()`, the machine must have the following:
 

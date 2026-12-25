@@ -91,6 +91,10 @@ in
     systemd.tmpfiles.rules = [
       "d /srv/share 0755 alice users -"
       "d /srv/docs 0755 alice users -"
+      "d /home/alice/.claude 0700 alice users -"
+      "d /home/alice/.claude/skills 0700 alice users -"
+      "f /home/alice/.claude/skills/page 0600 alice users - skill"
+      "f /home/alice/.claude/CLAUDE.md 0600 alice users - instructions"
       "f /srv/docs/page 0644 alice users - text"
       "f /srv/share/existing 0644 alice users - old"
       "f /srv/share/foreign 0600 root root - secret"
@@ -147,6 +151,10 @@ in
         kvm = true;
         memory = "4G";
         cpus = 7;
+        claude_config = [
+          "skills"
+          "CLAUDE.md"
+        ];
       };
     };
   };
@@ -211,6 +219,11 @@ in
 
     with subtest("prebuilt binaries run"):
         host.succeed(guest("foreign-hello"))
+
+    with subtest("configuration of Claude Code"):
+        host.succeed(guest("grep skill ~/.claude/skills/page && grep instructions ~/.claude/CLAUDE.md"))
+        host.fail(guest("echo new > ~/.claude/CLAUDE.md"))
+        host.succeed(guest("touch ~/.claude/own"))
 
     with subtest("limits"):
         limits = host.succeed("systemctl show systemd-nspawn@test --property=MemoryMax,CPUQuotaPerSecUSec")

@@ -17,6 +17,7 @@ A machine keeps Claude Code away from your home directory, your credentials and 
 
 - The internet, unless `allow_domains` is set
 - Everything in the shares, including credentials in files such as `.env`
+- The `/nix/store/` of the host, if `claude_config` is set for a machine that does not run NixOS
 - The kernel of the host, as with any container
 - The GPU driver of the host through the render node. Set `render_node` to `none` to prevent this. The desktop does not work then, because KWin needs a render node.
 - The KVM code of the kernel, if `kvm` is set

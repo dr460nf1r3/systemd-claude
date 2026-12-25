@@ -22,6 +22,8 @@ DISTRO_NAMES = ("garuda", "nixos")
 
 # "ve-" plus the name must fit into the 15 characters of an interface name
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
+# No leading dot, so .credentials.json cannot be shared
+CLAUDE_CONFIG_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 MEMORY_PATTERN = re.compile(r"[1-9][0-9]*[KMGT%]")
 DOMAIN_PATTERN = re.compile(r"[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?")
 
@@ -60,6 +62,7 @@ class Machine:
     cpus: int = 0
     tasks: int = 0
     claude_args: list[str] = field(default_factory=list)
+    claude_config: list[str] = field(default_factory=list)
     prompt: str = ""
 
     def __post_init__(self) -> None:
@@ -77,6 +80,9 @@ class Machine:
         for share in self.all_shares:
             if not share.startswith("/") or re.search(r"[\s:\\%]", share):
                 raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")
+        for entry in self.claude_config:
+            if not CLAUDE_CONFIG_PATTERN.fullmatch(entry):
+                raise Error(f"claude_config {entry!r} must be the name of an entry in ~/.claude")
 
     def _check_limits(self) -> None:
         if self.memory and not MEMORY_PATTERN.fullmatch(self.memory):
@@ -166,6 +172,7 @@ class Machine:
             "cpus": self.cpus,
             "tasks": self.tasks,
             "claude_args": self.claude_args,
+            "claude_config": self.claude_config,
             "prompt": self.prompt,
         }
         # JSON strings, integers, booleans and arrays of them are valid TOML, but not the

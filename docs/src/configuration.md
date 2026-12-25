@@ -28,9 +28,27 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `cpus`             | `0`              | limit of CPU time in cores                                                   |
 | `tasks`            | `0`              | limit of processes and threads                                               |
 | `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code             |
+| `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                |
 | `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt) |
 
 `distro`, `image` and `owner` are required. The paths in `shares` and `read_only_shares` must be absolute and cannot contain spaces, `:`, `\` or `%`.
+
+## Skills and instructions from the host
+
+`claude_config` lists files and directories in the `~/.claude/` directory of `owner`, for example:
+
+```toml
+claude_config = ["skills", "CLAUDE.md"]
+```
+
+They appear in `~/.claude/` in the machine and cannot be changed there. If the machine already has a file with this name, it is kept and the one from the host is not used. The login stays separate. Names that start with a dot, such as `.credentials.json`, are refused.
+
+Home Manager creates these files as links into `/nix/store/`. A Garuda Linux machine with `claude_config` therefore sees the `/nix/store/` of the host, read-only. This also makes programs available that skills and hooks start from there. A NixOS machine has its own store, so links from Home Manager do not work in it. Import the Home Manager configuration into the machine instead.
+
+> [!NOTE]
+> Every program in the machine can then read the installed software and the generated configuration files of the host. Secrets do not belong into the Nix store in any case, because every user of the host can read it.
+
+If a hook or an MCP server needs a service of the host, add its port to `ports`.
 
 ## Resource limits
 
@@ -67,6 +85,7 @@ kvm = true
 | `--block-domain`    | `block_domains`    |
 | `--allow-network`   | `allow_networks`   |
 | `--guest-user`      | `guest_user`       |
+| `--claude-config`   | `claude_config`    |
 | `--prompt`          | `prompt`           |
 
 `--share`, `--port` and the network options can be repeated. Without `--distro`, an image with a `#` is taken as NixOS and everything else as Garuda Linux. `owner` is the user who runs the command. The remaining keys can only be set in the file.

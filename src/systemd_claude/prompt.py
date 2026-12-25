@@ -10,6 +10,7 @@ def render_prompt(machine: Machine) -> str:
         "sudo works without a password. You may install packages and change the system.",
         get_distro(machine).prompt,
         _describe_shares(machine),
+        *_describe_claude_config(machine),
         _describe_desktop(machine),
         "Docker works in the machine if it is installed.",
         _describe_kvm(machine),
@@ -31,6 +32,12 @@ def _describe_shares(machine: Machine) -> str:
         f"{text}Everything else exists only in the machine. Files in the shares that belong to "
         "other users of the host are read-only, also with sudo."
     )
+
+
+def _describe_claude_config(machine: Machine) -> list[str]:
+    if not machine.claude_config:
+        return []
+    return [f"From the host and read-only in ~/.claude: {', '.join(machine.claude_config)}."]
 
 
 def _describe_desktop(machine: Machine) -> str:

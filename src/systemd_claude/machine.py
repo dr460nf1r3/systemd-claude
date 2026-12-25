@@ -16,6 +16,8 @@ HOST_PROXYD = tuple(distro.socket_proxyd for distro in DISTROS.values())
 RENDER_DRIVERS = ("amdgpu", "i915", "xe")
 KVM = Path("/dev/kvm")
 BOOT_TIMEOUT = 60
+NIX_STORE = Path("/nix/store")
+GUEST_CLAUDE_CONFIG = "/run/systemd-claude-config"
 
 
 # Docker may only mount sysfs if a complete one is visible, and nspawn hides parts of /sys
@@ -88,6 +90,14 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
     for index, path in enumerate(machine.all_shares):
         key = "BindReadOnly" if path in machine.read_only_shares else "Bind"
         lines.append(f"{key}={runtime}/shares/{index}:{path}")
+    if machine.claude_config:
+        lines.append(f"BindReadOnly={runtime}/claude.conf:/run/tmpfiles.d/systemd-claude.conf")
+        if get_distro(machine).uses_host_store and NIX_STORE.is_dir():
+            lines.append(f"BindReadOnly={NIX_STORE}")
+    lines += [
+        f"BindReadOnly={runtime}/claude/{entry}:{GUEST_CLAUDE_CONFIG}/{entry}"
+        for entry in machine.claude_config
+    ]
     for port in machine.ports:
         for suffix in ("socket", "service"):
             unit = f"systemd-claude-port-{port}.{suffix}"
@@ -97,6 +107,31 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         lines.append(f"BindReadOnly={runtime}/guest/sockets.conf:{guest_units}/{dropin}")
     lines += [f"Bind={device}" for device in devices]
     return "\n".join([*lines, "", "[Network]", "VirtualEthernet=yes", ""])
+
+
+def render_claude_links(machine: Machine) -> str:
+    """tmpfiles.d configuration, so that systemd in the machine creates the links safely."""
+    user = machine.guest_user
+    directory = f"/home/{user}/.claude"
+    links = [
+        f"L {directory}/{entry} - - - - {GUEST_CLAUDE_CONFIG}/{entry}"
+        for entry in machine.claude_config
+    ]
+    return "\n".join([f"d {directory} 0700 {user} {user}", *links, ""])
+
+
+def find_mounts(machine: Machine) -> list[tuple[Path, Path]]:
+    """Directories and files of the owner with their mount points on the host."""
+    shares = [
+        (Path(share), machine.runtime / "shares" / str(index))
+        for index, share in enumerate(machine.all_shares)
+    ]
+    if not machine.claude_config:
+        return shares
+    config = Path(machine.owner_entry.pw_dir) / ".claude"
+    return shares + [
+        (config / entry, machine.runtime / "claude" / entry) for entry in machine.claude_config
+    ]
 
 
 def render_service_dropin(machine: Machine, devices: list[Path], program: str) -> str:
@@ -175,6 +210,9 @@ def start(machine: Machine, program: str) -> None:
     for share in machine.all_shares:
         if not Path(share).is_dir():
             raise Error(f"share {share} is not a directory")
+    for source, _ in find_mounts(machine):
+        if not source.exists():
+            raise Error(f"{source} does not exist, but is in claude_config")
 
     devices = find_devices(machine)
     _make_runtime(machine)
@@ -227,16 +265,20 @@ def prepare(machine: Machine) -> None:
     sysfs.mkdir(exist_ok=True)
     # An empty network namespace, so that it does not list the interfaces of the host
     run("unshare", "--net", "mount", "--types", "sysfs", "sysfs", sysfs)
-    for index, share in enumerate(machine.all_shares):
-        target = machine.runtime / "shares" / str(index)
-        target.mkdir(parents=True, exist_ok=True)
+    (machine.runtime / "claude.conf").write_text(render_claude_links(machine))
+    for source, target in find_mounts(machine):
+        target.parent.mkdir(exist_ok=True)
+        if source.is_dir():
+            target.mkdir(exist_ok=True)
+        else:
+            target.touch()
         options = f"X-mount.idmap={build_idmap(machine)}"
-        run("mount", "--bind", "-o", options, share, target)
+        run("mount", "--bind", "-o", options, source, target)
 
 
 def cleanup(machine: Machine) -> None:
     network.remove_rules(machine)
-    targets = [machine.runtime / "shares" / str(index) for index in range(len(machine.all_shares))]
+    targets = [target for _, target in find_mounts(machine)]
     for target in (*targets, machine.runtime / "sysfs"):
         while os.path.ismount(target):
             run("umount", target)

@@ -89,6 +89,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         allow_domains=args.allow_domain,
         block_domains=args.block_domain,
         allow_networks=args.allow_network,
+        claude_config=args.claude_config,
         prompt=args.prompt,
     )
 
@@ -366,6 +367,12 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         help="IPv4 address or network that is always reachable, repeatable",
     )
     sub.add_argument("--guest-user", default="claude")
+    sub.add_argument(
+        "--claude-config",
+        action="append",
+        default=[],
+        help="entry of ~/.claude to share read-only, such as skills or CLAUDE.md, repeatable",
+    )
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
 

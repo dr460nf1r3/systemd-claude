@@ -140,6 +140,19 @@ let
 
         claude_args = listOption types.str "Arguments that `systemd-claude run` always passes to claude.";
 
+        claude_config = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [
+            "skills"
+            "CLAUDE.md"
+          ];
+          description = ''
+            Entries of the owner's `~/.claude` that the machine sees read-only. Machines that do
+            not run NixOS also see the host's `/nix/store`, because Home Manager links into it.
+          '';
+        };
+
         prompt = mkOption {
           type = types.lines;
           default = "";

@@ -12,6 +12,8 @@ class Distro(ABC):
     socket_proxyd: ClassVar[Path]
     # Tells Claude Code how to install packages
     prompt: ClassVar[str]
+    # Whether the machine sees the store of the host, which files of Home Manager link to
+    uses_host_store: ClassVar[bool] = True
     # Updates the machine from inside, without it the image is built and installed again
     update_command: ClassVar[tuple[str, ...]] = ()
 

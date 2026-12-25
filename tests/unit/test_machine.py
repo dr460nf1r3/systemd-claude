@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from systemd_claude import machine
@@ -155,3 +157,46 @@ def test_limits():
 def test_rejects_limits(values):
     with pytest.raises(Error):
         make_machine(**values)
+
+
+def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch):
+    owner(1000, 100)
+    commands.failing.append("iptables")
+    home = units / "home"
+    (home / ".claude/skills").mkdir(parents=True)
+    (home / ".claude/CLAUDE.md").touch()
+    entry = make_machine().owner_entry
+    entry = type(entry)((*entry[:5], str(home), entry[6]))
+    monkeypatch.setattr(Machine, "owner_entry", entry)
+    test = make_machine(claude_config=["skills", "CLAUDE.md"])
+    test.runtime.mkdir()
+
+    machine.prepare(test)
+
+    assert (test.runtime / "claude/skills").is_dir()
+    assert (test.runtime / "claude/CLAUDE.md").is_file()
+    assert commands.calls[-1][-2:] == [
+        str(home / ".claude/CLAUDE.md"),
+        str(test.runtime / "claude/CLAUDE.md"),
+    ]
+    assert (test.runtime / "claude.conf").read_text().splitlines() == [
+        "d /home/claude/.claude 0700 claude claude",
+        "L /home/claude/.claude/skills - - - - /run/systemd-claude-config/skills",
+        "L /home/claude/.claude/CLAUDE.md - - - - /run/systemd-claude-config/CLAUDE.md",
+    ]
+
+
+def test_only_other_distros_see_the_store_of_the_host(host, monkeypatch):
+    monkeypatch.setattr(machine, "NIX_STORE", host)
+    nixos = make_machine(claude_config=["skills"])
+    garuda = replace(nixos, distro="garuda")
+    assert f"BindReadOnly={host}\n" not in machine.render_nspawn_config(nixos, [])
+    assert f"BindReadOnly={host}\n" in machine.render_nspawn_config(garuda, [])
+    without = replace(garuda, claude_config=[])
+    assert f"BindReadOnly={host}\n" not in machine.render_nspawn_config(without, [])
+
+
+@pytest.mark.parametrize("entry", [".credentials.json", "../.ssh", "a/b", ""])
+def test_rejects_claude_config(entry):
+    with pytest.raises(Error, match="claude_config"):
+        make_machine(claude_config=[entry])
