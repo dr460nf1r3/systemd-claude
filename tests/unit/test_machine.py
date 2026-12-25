@@ -163,7 +163,8 @@ def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch
     owner(1000, 100)
     commands.failing.append("iptables")
     home = units / "home"
-    (home / ".claude/skills").mkdir(parents=True)
+    (home / ".claude/skills/one").mkdir(parents=True)
+    (home / ".claude/skills/.hidden").touch()
     (home / ".claude/CLAUDE.md").touch()
     entry = make_machine().owner_entry
     entry = type(entry)((*entry[:5], str(home), entry[6]))
@@ -181,7 +182,8 @@ def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch
     ]
     assert (test.runtime / "claude.conf").read_text().splitlines() == [
         "d /home/claude/.claude 0700 claude claude",
-        "L /home/claude/.claude/skills - - - - /run/systemd-claude-config/skills",
+        "d /home/claude/.claude/skills 0755 claude claude",
+        "L /home/claude/.claude/skills/one - - - - /run/systemd-claude-config/skills/one",
         "L /home/claude/.claude/CLAUDE.md - - - - /run/systemd-claude-config/CLAUDE.md",
     ]
 

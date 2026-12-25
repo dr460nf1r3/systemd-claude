@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from . import network, rootfs
-from .config import GUEST_ID, UID_RANGE, Error, Machine
+from .config import CLAUDE_CONFIG_PATTERN, GUEST_ID, UID_RANGE, Error, Machine
 from .distros import DISTROS, get_distro
 from .run import is_successful, run
 
@@ -113,11 +113,23 @@ def render_claude_links(machine: Machine) -> str:
     """tmpfiles.d configuration, so that systemd in the machine creates the links safely."""
     user = machine.guest_user
     directory = f"/home/{user}/.claude"
-    links = [
-        f"L {directory}/{entry} - - - - {GUEST_CLAUDE_CONFIG}/{entry}"
-        for entry in machine.claude_config
-    ]
-    return "\n".join([f"d {directory} 0700 {user} {user}", *links, ""])
+    lines = [f"d {directory} 0700 {user} {user}"]
+    links = []
+    for entry in machine.claude_config:
+        source = _get_claude_directory(machine) / entry
+        if source.is_dir():
+            # The machine keeps its own entries, such as skills that Claude Code installs there
+            lines.append(f"d {directory}/{entry} 0755 {user} {user}")
+            names = sorted(child.name for child in source.iterdir())
+            links += [f"{entry}/{name}" for name in names if CLAUDE_CONFIG_PATTERN.fullmatch(name)]
+        else:
+            links.append(entry)
+    lines += [f"L {directory}/{link} - - - - {GUEST_CLAUDE_CONFIG}/{link}" for link in links]
+    return "\n".join([*lines, ""])
+
+
+def _get_claude_directory(machine: Machine) -> Path:
+    return Path(machine.owner_entry.pw_dir) / ".claude"
 
 
 def find_mounts(machine: Machine) -> list[tuple[Path, Path]]:
@@ -128,7 +140,7 @@ def find_mounts(machine: Machine) -> list[tuple[Path, Path]]:
     ]
     if not machine.claude_config:
         return shares
-    config = Path(machine.owner_entry.pw_dir) / ".claude"
+    config = _get_claude_directory(machine)
     return shares + [
         (config / entry, machine.runtime / "claude" / entry) for entry in machine.claude_config
     ]

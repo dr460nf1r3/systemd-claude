@@ -41,7 +41,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 claude_config = ["skills", "CLAUDE.md"]
 ```
 
-They appear in `~/.claude/` in the machine and cannot be changed there. If the machine already has a file with this name, it is kept and the one from the host is not used. The login stays separate. Names that start with a dot, such as `.credentials.json`, are refused.
+They appear in `~/.claude/` in the machine and cannot be changed there. From a directory, every entry is linked on its own when the machine starts, so the machine can have further skills. If the machine already has a file or skill with the same name, it is kept and the one from the host is not used. The login stays separate. Names that start with a dot, such as `.credentials.json`, are refused.
 
 Home Manager creates these files as links into `/nix/store/`. A Garuda Linux machine with `claude_config` therefore sees the `/nix/store/` of the host, read-only. This also makes programs available that skills and hooks start from there. A NixOS machine has its own store, so links from Home Manager do not work in it. Import the Home Manager configuration into the machine instead.
 

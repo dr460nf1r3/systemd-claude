@@ -223,7 +223,7 @@ in
     with subtest("configuration of Claude Code"):
         host.succeed(guest("grep skill ~/.claude/skills/page && grep instructions ~/.claude/CLAUDE.md"))
         host.fail(guest("echo new > ~/.claude/CLAUDE.md"))
-        host.succeed(guest("touch ~/.claude/own"))
+        host.succeed(guest("touch ~/.claude/own ~/.claude/skills/own"))
 
     with subtest("limits"):
         limits = host.succeed("systemctl show systemd-nspawn@test --property=MemoryMax,CPUQuotaPerSecUSec")
