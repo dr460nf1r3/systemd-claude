@@ -77,6 +77,7 @@
     {
       packages = forAllSystems (pkgs: rec {
         default = systemd-claude;
+        docs = pkgs.callPackage ./nix/packages/docs.nix { inherit self; };
         kwin-mcp = pkgs.callPackage ./nix/packages/kwin-mcp.nix { };
         systemd-claude = pkgs.callPackage ./nix/packages/systemd-claude.nix { };
       });
@@ -105,7 +106,7 @@
         pkgs:
         {
           pre-commit = mkPreCommitCheck pkgs;
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) kwin-mcp systemd-claude;
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) docs kwin-mcp systemd-claude;
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isx86_64 {
           machine = pkgs.testers.runNixOSTest (import ./tests/machine.nix self);

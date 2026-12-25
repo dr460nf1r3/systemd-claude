@@ -17,7 +17,12 @@ def machine(**values) -> Machine:
 
 
 def test_toml_round_trip():
-    original = machine(shares=["/data/Projects"], ports=[27374], claude_args=["--model", "opus"])
+    original = machine(
+        shares=["/data/Projects"],
+        ports=[27374],
+        claude_args=["--model", "opus"],
+        prompt='Say "hi" 🐉\nTwice',
+    )
     assert Machine(name="test", **tomllib.loads(original.to_toml())) == original
 
 

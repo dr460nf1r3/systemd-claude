@@ -13,6 +13,11 @@ NIX = ("nix", "--extra-experimental-features", "nix-command flakes")
 
 class NixOS(Distro):
     socket_proxyd = Path("/run/current-system/systemd/lib/systemd/systemd-socket-proxyd")
+    prompt = (
+        "The system is NixOS with its own Nix store. Get further programs with "
+        "nix shell nixpkgs#<package>. Its configuration is on the host, so ask the user for "
+        "permanent changes to the system."
+    )
 
     def build_image(self) -> str:
         """Runs as the owner, so Nix uses the owner's Git access and settings."""

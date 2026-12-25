@@ -1,0 +1,14 @@
+[book]
+authors = ["Nico Jensch"]
+description = "systemd-nspawn machines with a KDE Plasma desktop for Claude Code"
+language = "en"
+src = "src"
+title = "systemd-claude"
+
+[output.html]
+additional-css = ["./theme/catppuccin.css"]
+default-theme = "mocha"
+edit-url-template = "https://github.com/dr460nf1r3/systemd-claude/edit/main/docs/{path}"
+git-repository-url = "https://github.com/dr460nf1r3/systemd-claude"
+preferred-dark-theme = "mocha"
+site-url = "/systemd-claude/"

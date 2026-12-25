@@ -40,6 +40,7 @@ jobs:
         run: >-
           nix build --no-link --print-build-logs
           .#checks.${{ matrix.system }}.pre-commit
+          .#checks.${{ matrix.system }}.docs
           .#checks.${{ matrix.system }}.systemd-claude
           .#checks.${{ matrix.system }}.kwin-mcp
 

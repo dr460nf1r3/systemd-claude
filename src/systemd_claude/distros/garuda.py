@@ -40,7 +40,11 @@ HOOK_DIR = "etc/systemd-claude/pacman-hooks"
 
 class Garuda(Distro):
     socket_proxyd = Path("/usr/lib/systemd/systemd-socket-proxyd")
-    update_hint = "update a Garuda machine from inside with garuda-update"
+    update_command = ("garuda-update",)
+    prompt = (
+        "The system is Garuda Linux, which is based on Arch Linux. Install packages with "
+        "sudo pacman -S --needed --noconfirm <package>."
+    )
 
     def install(self) -> None:
         self._unpack()

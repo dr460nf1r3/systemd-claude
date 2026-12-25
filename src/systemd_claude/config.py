@@ -55,6 +55,7 @@ class Machine:
     render_node: str = "auto"
     kvm: bool = False
     claude_args: list[str] = field(default_factory=list)
+    prompt: str = ""
 
     def __post_init__(self) -> None:
         if not NAME_PATTERN.fullmatch(self.name):
@@ -137,9 +138,13 @@ class Machine:
             "render_node": self.render_node,
             "kvm": self.kvm,
             "claude_args": self.claude_args,
+            "prompt": self.prompt,
         }
-        # JSON strings, booleans and arrays of strings or integers are valid TOML
-        return "".join(f"{key} = {json.dumps(value)}\n" for key, value in values.items())
+        # JSON strings, booleans and arrays of strings or integers are valid TOML, but not the
+        # surrogate pairs that JSON escapes emoji with
+        return "".join(
+            f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in values.items()
+        )
 
 
 def find_config(name: str) -> Path | None:

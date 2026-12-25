@@ -1,0 +1,70 @@
+"""Text that tells Claude Code what it can do in the machine."""
+
+from .config import Machine
+from .distros import get_distro
+
+
+def render_prompt(machine: Machine) -> str:
+    facts = [
+        f"You run in the systemd-nspawn machine {machine.name!r}, not on the user's host.",
+        "sudo works without a password. You may install packages and change the system.",
+        get_distro(machine).prompt,
+        _describe_shares(machine),
+        _describe_desktop(machine),
+        "Docker works in the machine if it is installed.",
+        _describe_kvm(machine),
+        *_describe_network(machine),
+    ]
+    text = "# Environment of this machine\n\n" + "\n".join(f"- {fact}" for fact in facts)
+    return f"{text}\n\n{machine.prompt.strip()}" if machine.prompt.strip() else text
+
+
+def _describe_shares(machine: Machine) -> str:
+    if not machine.shares:
+        return "No directory is shared with the host."
+    return (
+        f"Shared with the host, at the same paths and writable: {', '.join(machine.shares)}. "
+        "Everything else exists only in the machine. Files in the shares that belong to "
+        "other users of the host are read-only, also with sudo."
+    )
+
+
+def _describe_desktop(machine: Machine) -> str:
+    if machine.render_node == "none":
+        return "There is no graphical desktop, because the machine has no GPU."
+    return (
+        "The kwin MCP server controls a KDE Plasma desktop, which the user sees in a window. "
+        "Use it to start and test graphical applications. If it cannot connect, ask the user "
+        f"to run on the host: systemd-claude desktop {machine.name}"
+    )
+
+
+def _describe_kvm(machine: Machine) -> str:
+    if machine.kvm:
+        return "/dev/kvm is available for QEMU and NixOS tests."
+    return "/dev/kvm is not available, so virtual machines are slow or do not start."
+
+
+def _describe_network(machine: Machine) -> list[str]:
+    facts = []
+    if machine.allow_domains:
+        facts.append(
+            "The network is limited to these domains and their subdomains: "
+            f"{', '.join(machine.allow_domains)}."
+        )
+    else:
+        facts.append("The internet is reachable.")
+    if machine.block_domains:
+        facts.append(f"These domains do not resolve: {', '.join(machine.block_domains)}.")
+    if machine.block_networks:
+        facts.append(f"These networks are blocked: {', '.join(machine.block_networks)}.")
+    if machine.allow_networks:
+        facts.append(f"These networks are always reachable: {', '.join(machine.allow_networks)}.")
+    if machine.ports:
+        ports = ", ".join(str(port) for port in machine.ports)
+        facts.append(f"These ports of 127.0.0.1 lead to services on the host: {ports}.")
+    facts.append(
+        "The user sets these limits on the host. If one of them blocks the task, say so "
+        "instead of working around it."
+    )
+    return facts

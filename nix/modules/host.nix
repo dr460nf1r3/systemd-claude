@@ -116,6 +116,16 @@ let
         };
 
         claude_args = listOption types.str "Arguments that `systemd-claude run` always passes to claude.";
+
+        prompt = mkOption {
+          type = types.lines;
+          default = "";
+          example = "Run the tests before you finish.";
+          description = ''
+            Instructions that are added to the system prompt of Claude Code, after a description
+            of the machine. `systemd-claude prompt <name>` prints the complete text.
+          '';
+        };
       };
     }
   );

@@ -7,9 +7,10 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from . import config, machine, network, rootfs, wayland
+from . import config, machine, network, rootfs, snapshots, wayland
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
+from .prompt import render_prompt
 from .run import capture_output, is_successful, run
 
 GUEST_DESKTOP = "systemd-claude-desktop.service"
@@ -31,6 +32,15 @@ def as_root(*arguments: str, stdin: str | None = None) -> None:
 def require_user() -> None:
     if os.geteuid() == 0:
         raise Error("run this as your user, it calls sudo where needed")
+
+
+def require_stopped(target: Machine) -> None:
+    if machine.is_running(target):
+        raise Error(f"{target.name} is running, stop it first: systemd-claude stop {target.name}")
+
+
+def is_confirmed(args: argparse.Namespace, question: str) -> bool:
+    return args.yes or input(f"{question} [y/N] ").lower() == "y"
 
 
 def get_wayland_unit(target: Machine) -> str:
@@ -75,6 +85,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         allow_domains=args.allow_domain,
         block_domains=args.block_domain,
         allow_networks=args.allow_network,
+        prompt=args.prompt,
     )
 
 
@@ -95,15 +106,50 @@ def create(args: argparse.Namespace) -> None:
     print(f"{target.name} is ready, run Claude Code with: systemd-claude run {target.name}")
 
 
-def update(args: argparse.Namespace) -> None:
+def update(args: argparse.Namespace) -> int | None:
     require_user()
     target = config.load_machine(args.name)
+    require_stopped(target)
     distro = get_distro(target)
-    if distro.update_hint:
-        raise Error(distro.update_hint)
-    if machine.is_running(target):
-        raise Error(f"{target.name} is running, stop it first")
-    as_root("hook", "update", target.name, distro.build_image())
+    image = distro.build_image()
+    as_root("hook", "snapshot-update", target.name)
+    if distro.update_command:
+        return run_in_guest(target, list(distro.update_command), Path("/"))
+    as_root("hook", "update", target.name, image)
+    return None
+
+
+def snapshot(args: argparse.Namespace) -> None:
+    require_user()
+    target = config.load_machine(args.name)
+    label = args.label or snapshots.build_label()
+    snapshots.get_path(target, label)
+    if label.startswith(snapshots.AUTOMATIC_PREFIX):
+        raise Error(f"labels with {snapshots.AUTOMATIC_PREFIX} are for the snapshots of update")
+    require_stopped(target)
+    as_root("hook", "snapshot", target.name, label)
+    print(f"Restore it with: systemd-claude restore {target.name} {label}")
+
+
+def list_snapshots(args: argparse.Namespace) -> None:
+    require_user()
+    as_root("hook", "snapshots", config.load_machine(args.name).name)
+
+
+def restore(args: argparse.Namespace) -> None:
+    require_user()
+    target = config.load_machine(args.name)
+    require_stopped(target)
+    question = f"Replace {target.name} with the snapshot {args.label}? Its present state is lost."
+    if is_confirmed(args, question):
+        as_root("hook", "restore", target.name, args.label)
+
+
+def remove_snapshot(args: argparse.Namespace) -> None:
+    require_user()
+    target = config.load_machine(args.name)
+    if is_confirmed(args, f"Delete the snapshot {args.label} of {target.name}?"):
+        as_root("hook", "remove-snapshot", target.name, args.label)
 
 
 def start(args: argparse.Namespace) -> None:
@@ -126,10 +172,8 @@ def stop(args: argparse.Namespace) -> None:
 def remove(args: argparse.Namespace) -> None:
     require_user()
     target = config.load_machine(args.name)
-    if not args.yes:
-        answer = input(f"Delete {target.root} with everything in it? Shares are kept. [y/N] ")
-        if answer.lower() != "y":
-            return
+    if not is_confirmed(args, f"Delete {target.root} and its snapshots? Shares are kept."):
+        return
     stop(args)
     as_root("hook", "remove", target.name)
 
@@ -147,10 +191,14 @@ def desktop(args: argparse.Namespace) -> None:
         "start", GUEST_DESKTOP)  # fmt: skip
 
 
-def run_in_guest(target: Machine, command: list[str]) -> int:
-    directory = str(Path.cwd().resolve())
-    if not any(Path(directory).is_relative_to(share) for share in target.shares):
+def find_shared_directory(target: Machine) -> Path:
+    directory = Path.cwd().resolve()
+    if not any(directory.is_relative_to(share) for share in target.shares):
         raise Error(f"{directory} is not in a share of {target.name}")
+    return directory
+
+
+def run_in_guest(target: Machine, command: list[str], directory: Path) -> int:
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
         ensure_socket(target)
@@ -159,6 +207,8 @@ def run_in_guest(target: Machine, command: list[str]) -> int:
         "--quiet", "--collect", "--wait", "--pty" if sys.stdin.isatty() else "--pipe",
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
+        # Otherwise systemd replaces $NAME in the arguments
+        "--expand-environment=no",
         f"--working-directory={directory}",
         f"--setenv=TERM={os.environ.get('TERM', 'xterm-256color')}",
         f"--setenv=COLORTERM={os.environ.get('COLORTERM', '')}",
@@ -172,13 +222,24 @@ def run_in_guest(target: Machine, command: list[str]) -> int:
 def run_claude(args: argparse.Namespace) -> int:
     require_user()
     target = config.load_machine(args.name)
-    claude = ["claude", "--mcp-config=/etc/systemd-claude/mcp.json", *target.claude_args]
-    return run_in_guest(target, [*claude, *args.arguments])
+    claude = [
+        "claude",
+        "--mcp-config=/etc/systemd-claude/mcp.json",
+        f"--append-system-prompt={render_prompt(target)}",
+        *target.claude_args,
+    ]
+    return run_in_guest(target, [*claude, *args.arguments], find_shared_directory(target))
 
 
 def shell(args: argparse.Namespace) -> int:
     require_user()
-    return run_in_guest(config.load_machine(args.name), args.arguments or ["bash", "-l"])
+    target = config.load_machine(args.name)
+    command = args.arguments or ["bash", "-l"]
+    return run_in_guest(target, command, find_shared_directory(target))
+
+
+def print_prompt(args: argparse.Namespace) -> None:
+    print(render_prompt(config.load_machine(args.name)))
 
 
 def list_machines(_args: argparse.Namespace) -> None:
@@ -189,7 +250,7 @@ def list_machines(_args: argparse.Namespace) -> None:
 
 def load_built(args: argparse.Namespace) -> Machine:
     """The machine with the image that build_image() returned to the calling user."""
-    return replace(config.load_machine(args.name), image=args.image)
+    return replace(config.load_machine(args.name), image=args.value)
 
 
 def configure(args: argparse.Namespace) -> None:
@@ -202,7 +263,9 @@ def unconfigure(args: argparse.Namespace) -> None:
 
 
 def delete(args: argparse.Namespace) -> None:
-    rootfs.remove(config.load_machine(args.name))
+    target = config.load_machine(args.name)
+    snapshots.remove_all(target)
+    rootfs.delete_tree(target.root)
     unconfigure(args)
 
 
@@ -217,6 +280,11 @@ HOOKS: dict[str, Command] = {
     "create": lambda args: rootfs.create(load_built(args)),
     "update": lambda args: get_distro(load_built(args)).install(),
     "remove": delete,
+    "snapshot": lambda args: snapshots.create(config.load_machine(args.name), args.value),
+    "snapshot-update": lambda args: snapshots.create_automatic(config.load_machine(args.name)),
+    "snapshots": lambda args: snapshots.print_list(config.load_machine(args.name)),
+    "restore": lambda args: snapshots.restore(config.load_machine(args.name), args.value),
+    "remove-snapshot": lambda args: snapshots.remove(config.load_machine(args.name), args.value),
     "prepare": lambda args: machine.prepare(config.load_machine(args.name)),
     "network": lambda args: network.configure_network(config.load_machine(args.name)),
     "cleanup": lambda args: machine.cleanup(config.load_machine(args.name)),
@@ -266,11 +334,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="IPv4 address or network that is always reachable, repeatable",
     )
     sub.add_argument("--guest-user", default="claude")
+    sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
     command("start", start, "start a machine")
     command("stop", stop, "stop a machine")
     command("desktop", desktop, "open the Plasma desktop of a machine in a window")
-    command("update", update, "rebuild a stopped NixOS machine from its flake")
+    command("update", update, "take a snapshot of a stopped machine and update it")
+    command("prompt", print_prompt, "show what Claude Code is told about a machine")
+
+    sub = command("snapshot", snapshot, "take a snapshot of a stopped machine")
+    sub.add_argument("label", nargs="?", help="default: the date and time")
+    command("snapshots", list_snapshots, "list the snapshots of a machine")
+    sub = command("restore", restore, "replace a stopped machine with one of its snapshots")
+    sub.add_argument("label")
+    sub.add_argument("--yes", action="store_true", help="do not ask")
+    sub = command("remove-snapshot", remove_snapshot, "delete a snapshot")
+    sub.add_argument("label")
+    sub.add_argument("--yes", action="store_true", help="do not ask")
 
     sub = command("remove", remove, "delete a machine")
     sub.add_argument("--yes", action="store_true", help="do not ask")
@@ -286,7 +366,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = commands.add_parser("hook")
     sub.add_argument("action", choices=HOOKS)
     sub.add_argument("name")
-    sub.add_argument("image", nargs="?")
+    sub.add_argument("value", nargs="?")
     sub.set_defaults(function=lambda args: HOOKS[args.action](args))
     return main_parser
 

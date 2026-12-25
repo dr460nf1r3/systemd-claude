@@ -1,0 +1,28 @@
+# Isolation
+
+A machine keeps Claude Code away from your home directory, your credentials and your network. It shares the kernel with the host, so it is not as strong a boundary as a virtual machine.
+
+> [!WARNING]
+> Shares are writable. Claude Code can change Git hooks, build scripts and `.envrc` files in them, and these run with your permissions when you use them on the host.
+
+## What a machine cannot reach
+
+- Files outside of the shares
+- Files in the shares that belong to other users, for writing
+- Services on the host, except for `ports`
+- Private networks, unless they are in `allow_networks`
+- Privileged Wayland protocols, if the compositor refuses them to sandboxed clients
+
+## What a machine can reach
+
+- The internet, unless `allow_domains` is set
+- Everything in the shares, including credentials in files such as `.env`
+- The kernel of the host, as with any container
+- The GPU driver of the host through the render node. Set `render_node` to `none` to prevent this. The desktop does not work then, because KWin needs a render node.
+- The KVM code of the kernel, if `kvm` is set
+
+## Reducing the exposure
+
+Share single projects instead of a directory with all of them, and commit your work before a session, so that `git diff` shows what has changed. `git status` does not show changes in `.git/hooks/`.
+
+If the projects contain confidential data, set `allow_domains`. Without it, a program in the machine can send the content of the shares to any server on the internet.

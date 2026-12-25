@@ -65,6 +65,12 @@ in
       memorySize = 6144;
       cores = 8;
       diskSize = 32768;
+      emptyDiskImages = [ 32768 ];
+      fileSystems."/var/lib/machines" = {
+        device = "/dev/vdb";
+        fsType = "btrfs";
+        autoFormat = true;
+      };
     };
 
     environment.systemPackages = [ pkgs.kdePackages.kwin ];
@@ -202,6 +208,7 @@ in
         host.succeed(guest("test -r /dev/kvm -a -w /dev/kvm"))
 
     with subtest("Docker"):
+        assert host.succeed(guest("sudo docker info --format '{{.Driver}}'")).strip() == "overlayfs"
         host.succeed(guest("sudo docker load --input /etc/image.tar.gz"))
         assert "eth0" in host.succeed(guest("sudo docker run --rm test"))
 
@@ -210,6 +217,8 @@ in
 
     with subtest("tools"):
         host.succeed(guest("claude --version"))
+        host.succeed(alice("systemd-claude run test --version"))
+        assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
         host.succeed(guest("command -v kwin-mcp"))
 
     with subtest("leftover processes do not block the exit"):
@@ -250,10 +259,27 @@ in
         host.succeed(alice("systemd-claude stop test"))
         host.fail("mountpoint -q /run/systemd-claude/test/shares/0")
         host.fail("iptables -S | grep ve-test")
+
+    with subtest("snapshots"):
+        nested = "/var/lib/machines/test/home/claude/nested"
+        host.succeed(f"btrfs subvolume create {nested} && echo old > {nested}/file")
+        host.succeed(alice("systemd-claude snapshot test before"))
+        host.succeed(f"echo new > {nested}/file")
+        host.succeed(alice("systemd-claude restore --yes test before"))
+        assert host.succeed(f"cat {nested}/file").strip() == "old"
+        assert "before" in host.succeed(alice("systemd-claude snapshots test"))
+        host.succeed("systemd-claude hook snapshot-update test")
+        host.succeed(alice("systemd-claude remove-snapshot --yes test before"))
+        host.fail("test -e /var/lib/machines/test@before")
+
         host.succeed(alice("systemd-claude start test"))
+        host.fail(alice("systemd-claude snapshot test running"))
+        host.succeed(guest("docker --version"))
+
+    with subtest("remove deletes everything except the shares"):
         host.fail("test -e /var/lib/machines/test/nix/var/nix/profiles/system-2-link")
         host.succeed(alice("systemd-claude remove --yes test"))
-        host.fail("test -e /var/lib/machines/test")
+        host.fail("ls -d /var/lib/machines/test*")
         host.succeed("test -e /srv/share/created")
   '';
 }

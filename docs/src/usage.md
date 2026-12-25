@@ -1,0 +1,109 @@
+# Working with a machine
+
+Run `systemd-claude` as your user. It calls _sudo_ where root is needed.
+
+## Claude Code
+
+Change to a directory in one of the shares and run:
+
+```console
+$ systemd-claude run claude
+```
+
+where `claude` is the name of the machine. The machine is started if it is not running yet. Outside of the shares the command fails, because the directory does not exist in the machine.
+
+Log in on the first run. The login is stored in the machine, so every machine needs its own. Further arguments are passed to Claude Code, for example `systemd-claude run claude --continue`. Arguments that should always be passed belong in `claude_args`.
+
+## System prompt
+
+`systemd-claude run` adds a description of the machine to the system prompt of Claude Code. It names the shares, the network limits and the desktop, and says that _sudo_ and the package manager can be used. The text follows from the configuration of the machine. To show it, run:
+
+```console
+$ systemd-claude prompt claude
+```
+
+Set `prompt` to add your own instructions after it. Use it instead of passing `--append-system-prompt` yourself.
+
+## Desktop
+
+To open the desktop in a window, run:
+
+```console
+$ systemd-claude desktop claude
+```
+
+Applications that Claude Code starts appear in this window, and kwin-mcp sends its input to the same session. You can use the mouse and the keyboard in the window at the same time.
+
+Accessibility is switched on in the desktop, so kwin-mcp can read the controls of applications and does not depend on screenshots alone.
+
+> [!NOTE]
+> Closing the window ends the desktop session and all applications in it. Minimize the window if Claude Code is still using it.
+
+Claude Code also works without the desktop. Only kwin-mcp needs it.
+
+## Shell
+
+Run a login shell in the current directory with `systemd-claude shell claude`, or a single command:
+
+```console
+$ systemd-claude shell claude make test
+```
+
+If a program leaves processes behind that ignore `SIGTERM`, they are killed after five seconds. The exit status is 1 in this case, even if the program itself was successful.
+
+## Files
+
+Shares have the same path in the machine as on the host. New files belong to the `owner` of the machine on the host. Everything outside of the shares stays in the machine.
+
+## Docker
+
+Docker works in the machine. On NixOS, enable `virtualisation.docker.enable` in its configuration. Containers with `--privileged` are untested.
+
+Images are stored with the _overlayfs_ snapshotter of containerd. On NixOS, this is set in the default configuration. Docker 29 and later also use it on other distributions, unless an older installation was upgraded.
+
+## Snapshots
+
+A snapshot contains the whole machine, including installed packages, the home directory and the login of Claude Code. The shares are not part of it. The directory `/var/lib/machines/` has to be on Btrfs, and the machine has to be stopped:
+
+```console
+$ systemd-claude stop claude
+$ systemd-claude snapshot claude before_test
+```
+
+where `before_test` is the label. Without a label, the date and time are used. `systemd-claude snapshots claude` lists the snapshots.
+
+To go back to a snapshot, stop the machine and run:
+
+```console
+$ systemd-claude restore claude before_test
+```
+
+> [!WARNING]
+> This deletes the present state of the machine. If you may still need it, take another snapshot first.
+
+The snapshot is kept and can be restored again. A machine that is declared in the NixOS module gets the declared system on its next start, so there a snapshot only brings back the data.
+
+`systemd-claude update` takes a snapshot on its own before it changes anything. Its label starts with `update-`, and the last three of them are kept. On other file systems than Btrfs, the update runs without a snapshot.
+
+Snapshots share their data with the machine, so a new one takes almost no space. It grows as the machine changes. Delete those you no longer need with `systemd-claude remove-snapshot claude <label>`.
+
+## Commands
+
+| Command                                         | Effect                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `systemd-claude create <name>`                  | creates a machine                                                                   |
+| `systemd-claude run <name> [arguments]`         | runs Claude Code in the current directory                                           |
+| `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
+| `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
+| `systemd-claude start <name>`                   | starts a machine and waits until it has booted                                      |
+| `systemd-claude stop <name>`                    | stops a machine                                                                     |
+| `systemd-claude update <name>`                  | takes a snapshot of a stopped machine and updates it                                |
+| `systemd-claude snapshot <name> [label]`        | takes a snapshot of a stopped machine                                               |
+| `systemd-claude snapshots <name>`               | lists the snapshots of a machine                                                    |
+| `systemd-claude restore <name> <label>`         | replaces a stopped machine with a snapshot                                          |
+| `systemd-claude remove-snapshot <name> <label>` | deletes a snapshot                                                                  |
+| `systemd-claude prompt <name>`                  | shows the addition to the system prompt                                             |
+| `systemd-claude remove <name>`                  | deletes a machine, its snapshots and the login of Claude Code, and keeps the shares |
+| `systemd-claude list`                           | lists the machines                                                                  |
+
+`machinectl` and `journalctl --machine=<name>` work as with any other nspawn machine.

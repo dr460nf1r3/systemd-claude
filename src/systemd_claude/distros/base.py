@@ -10,8 +10,10 @@ class Distro(ABC):
 
     # Path in the machine
     socket_proxyd: ClassVar[Path]
-    # Set if `systemd-claude update` can't update the machine from outside
-    update_hint: ClassVar[str | None] = None
+    # Tells Claude Code how to install packages
+    prompt: ClassVar[str]
+    # Updates the machine from inside, without it the image is built and installed again
+    update_command: ClassVar[tuple[str, ...]] = ()
 
     def __init__(self, machine: Machine) -> None:
         self.machine = machine

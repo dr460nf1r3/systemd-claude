@@ -133,6 +133,12 @@ in
       };
     };
 
+    # Keeps image layers out of nested Btrfs subvolumes
+    virtualisation.docker.daemon.settings = {
+      features.containerd-snapshotter = lib.mkDefault true;
+      storage-driver = lib.mkDefault "overlayfs";
+    };
+
     nix.settings.experimental-features = [
       "flakes"
       "nix-command"

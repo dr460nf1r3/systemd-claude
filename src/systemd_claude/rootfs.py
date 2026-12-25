@@ -15,7 +15,7 @@ def create(machine: Machine) -> None:
     try:
         get_distro(machine).install()
     except BaseException:
-        remove(machine)
+        delete_tree(root)
         raise
 
 
@@ -30,12 +30,11 @@ def sync_declared(machine: Machine) -> None:
         distro.install()
 
 
-def remove(machine: Machine) -> None:
-    root = machine.root
+def delete_tree(root: Path) -> None:
     if not root.exists():
         return
     # systemd creates nested subvolumes such as var/lib/portables, machinectl handles them
-    if not is_successful("machinectl", "remove", machine.name):
+    if not is_successful("machinectl", "remove", root.name):
         shutil.rmtree(root)
 
 

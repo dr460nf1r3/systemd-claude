@@ -1,0 +1,51 @@
+# Installation
+
+## Requirements
+
+- systemd, _sudo_, _dnsmasq_, _iptables_, _ipset_, _iproute2_, Python 3.11 or later and util-linux 2.39 or later
+- Shared directories on a file system that supports ID-mapped mounts, such as Btrfs, ext4 or XFS
+- For the desktop, an AMD or Intel GPU and a Wayland compositor with the [security-context](https://wayland.app/protocols/security-context-v1) protocol, such as KWin
+- For NixOS machines, Nix with flakes
+
+The NixOS module brings the required programs with it.
+
+## NixOS
+
+Add the flake as an input:
+
+```nix
+{
+  inputs.systemd-claude.url = "github:dr460nf1r3/systemd-claude";
+}
+```
+
+Then import the host module and enable it:
+
+```nix
+{
+  imports = [ inputs.systemd-claude.nixosModules.host ];
+
+  programs.systemd-claude = {
+    enable = true;
+    owner = "alice";
+    machines.claude.shares = [ "/home/alice/projects" ];
+  };
+}
+```
+
+where `owner` is the user who runs the machine. This declares the machine `claude`. See [NixOS machine](./nixos.md) for how to adjust it.
+
+## Other distributions
+
+Install a checkout of the repository with [uv](https://docs.astral.sh/uv/):
+
+```console
+# UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin \
+  uv tool install --python /usr/bin/python3 <checkout>
+```
+
+where `<checkout>` is the directory of the repository.
+
+The systemd units of a machine run the program as root. It has to be in a directory that only root can write to, otherwise any program of your user could replace it.
+
+No configuration of the host is required. The units, the firewall rules and the name server of a machine are created when it starts, and are removed when it stops.

@@ -64,13 +64,11 @@ def test_run_passes_arguments_to_claude(call, commands, tmp_path, monkeypatch):
     declare(shares=[str(tmp_path)], claude_args=["--model", "opus"])
     monkeypatch.chdir(tmp_path)
     assert call("run", "test", "--resume") == 0
-    assert commands.calls[-1][-5:] == [
-        "claude",
-        "--mcp-config=/etc/systemd-claude/mcp.json",
-        "--model",
-        "opus",
-        "--resume",
-    ]
+    program, mcp, prompt, *arguments = commands.calls[-1][-6:]
+    assert (program, mcp) == ("claude", "--mcp-config=/etc/systemd-claude/mcp.json")
+    assert prompt.startswith("--append-system-prompt=")
+    assert str(tmp_path) in prompt
+    assert arguments == ["--model", "opus", "--resume"]
 
 
 def test_update_refuses_a_running_machine(call):
@@ -78,9 +76,55 @@ def test_update_refuses_a_running_machine(call):
     assert "is running" in call("update", "test")
 
 
-def test_update_is_for_nixos(call):
+def test_garuda_updates_from_inside(call, commands, tmp_path, monkeypatch):
     declare(distro="garuda")
-    assert "garuda-update" in call("update", "test")
+    commands.failing.append("is-active")
+    monkeypatch.chdir(tmp_path)
+    assert call("update", "test") == 0
+    assert "sudo /bin/systemd-claude hook snapshot-update test" in commands.lines()
+    assert "--working-directory=/" in commands.calls[-1]
+    assert commands.calls[-1][-1] == "garuda-update"
+
+
+def test_update_takes_a_snapshot_after_the_build(call, commands):
+    declare(image="/nix/store/system")
+    commands.failing.append("is-active")
+    assert call("update", "test") is None
+    assert commands.lines()[-2:] == [
+        "sudo /bin/systemd-claude hook snapshot-update test",
+        "sudo /bin/systemd-claude hook update test /nix/store/system",
+    ]
+
+
+@pytest.mark.parametrize("command", [("snapshot",), ("restore", "one")])
+def test_snapshots_need_a_stopped_machine(call, command):
+    declare()
+    name, *label = command
+    assert "is running" in call(name, "test", *label)
+
+
+def test_snapshot_passes_the_label(call, commands):
+    declare()
+    commands.failing.append("is-active")
+    assert call("snapshot", "test", "before") is None
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook snapshot test before"
+    assert "for the snapshots of update" in call("snapshot", "test", "update-1")
+
+
+def test_restore_asks_first(call, commands, monkeypatch):
+    declare()
+    commands.failing.append("is-active")
+    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    call("restore", "test", "before")
+    assert not any("hook restore" in line for line in commands.lines())
+    call("restore", "--yes", "test", "before")
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook restore test before"
+
+
+def test_prompt_is_printed(call, capsys):
+    declare(prompt="Answer in German.")
+    assert call("prompt", "test") is None
+    assert capsys.readouterr().out.endswith("Answer in German.\n")
 
 
 def test_remove_asks_first(call, commands, monkeypatch):
