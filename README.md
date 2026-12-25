@@ -2,6 +2,7 @@
 
 [![Check](https://github.com/dr460nf1r3/systemd-claude/actions/workflows/check.yml/badge.svg)](https://github.com/dr460nf1r3/systemd-claude/actions/workflows/check.yml)
 [![Built with Nix](https://img.shields.io/static/v1?logo=nixos&logoColor=white&label=&message=Built%20with%20Nix&color=41439a)](https://builtwithnix.org)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776ab?logo=python&logoColor=white)](https://www.python.org)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](https://commitizen-tools.github.io/commitizen/)
@@ -117,7 +118,7 @@ To open the desktop in a window, run:
 $ systemd-claude desktop claude
 ```
 
-Applications that Claude Code starts appear in this window, and kwin-mcp sends its input to the same session.
+Applications that Claude Code starts appear in this window, and kwin-mcp sends its input to the same session. Accessibility is switched on, so kwin-mcp can also read the controls of the applications.
 
 ### Other commands
 
@@ -213,3 +214,7 @@ The UID range and the subnet are derived from the name of the machine. If two na
 - [systemd-nspawn on the ArchWiki](https://wiki.archlinux.org/title/Systemd-nspawn)
 - [Starting a nested KWin](https://community.kde.org/KWin/Wayland#Starting_a_nested_KWin)
 - [llm-agents.nix](https://github.com/numtide/llm-agents.nix), the source of the `claude-code` package on NixOS
+
+## License
+
+systemd-claude is licensed under the [GNU General Public License](LICENSE), version 3 or later.

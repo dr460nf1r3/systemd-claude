@@ -112,6 +112,7 @@ in
         };
 
         serviceConfig = {
+          ExecStartPre = "-${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true";
           ExecStart = ''${lib.getExe pkgs.bash} -lc "exec startplasma-wayland"'';
           ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service";
         };

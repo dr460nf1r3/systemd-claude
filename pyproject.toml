@@ -3,6 +3,8 @@ name = "systemd-claude"
 version = "0.1.0"
 description = "systemd-nspawn machines with a KDE Plasma desktop for Claude Code"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 

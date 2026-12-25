@@ -154,6 +154,8 @@ def run_in_guest(target: Machine, command: list[str]) -> int:
     return run(
         "sudo", "systemd-run", f"--machine={target.guest_user}@{target.name}", "--user",
         "--quiet", "--collect", "--wait", "--pty" if sys.stdin.isatty() else "--pipe",
+        # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
+        "--property=TimeoutStopSec=5s",
         f"--working-directory={directory}",
         f"--setenv=TERM={os.environ.get('TERM', 'xterm-256color')}",
         f"--setenv=COLORTERM={os.environ.get('COLORTERM', '')}",

@@ -212,6 +212,11 @@ in
         host.succeed(guest("claude --version"))
         host.succeed(guest("command -v kwin-mcp"))
 
+    with subtest("leftover processes do not block the exit"):
+        # systemd-run returns 1 if leftovers had to be killed, 124 is the timeout here
+        status, _ = host.execute(guest("(trap \"\" TERM HUP; while :; do sleep 1; done) & sleep 1"), timeout=30)
+        assert status != 124
+
     with subtest("Plasma runs in a window on the host"):
         host.succeed(alice("systemd-claude desktop test"))
         try:
@@ -238,7 +243,7 @@ in
         if ".png" not in output:
             print_logs()
             raise Exception("no screenshot")
-        assert "org.a11y.Status unavailable" not in output
+        assert "Accessibility: on" in output
         host.succeed("test -e /srv/share/typed")
 
     with subtest("stop cleans up"):

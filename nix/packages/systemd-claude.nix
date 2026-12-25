@@ -18,6 +18,7 @@ python3Packages.buildPythonApplication {
   src = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
+      ../../LICENSE
       ../../README.md
       ../../pyproject.toml
       ../../src
@@ -53,6 +54,7 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "systemd-nspawn machines with a KDE Plasma desktop for Claude Code";
+    license = lib.licenses.gpl3Plus;
     mainProgram = "systemd-claude";
     platforms = lib.platforms.linux;
   };
