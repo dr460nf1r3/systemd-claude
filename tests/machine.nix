@@ -281,6 +281,10 @@ in
         assert host.succeed(f"cat {nested}/file").strip() == "old"
         assert "before" in host.succeed(alice("systemd-claude snapshots test"))
         host.succeed("systemd-claude hook snapshot-update test")
+        host.succeed(alice("systemd-claude clone test copy --snapshot before"))
+        host.succeed(alice("systemd-claude start copy"))
+        host.succeed(alice("systemd-claude shell copy cat /home/claude/nested/file"))
+        host.succeed(alice("systemd-claude remove --yes copy"))
         host.succeed(alice("systemd-claude remove-snapshot --yes test before"))
         host.fail("test -e /var/lib/machines/test@before")
 

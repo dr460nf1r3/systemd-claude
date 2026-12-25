@@ -110,6 +110,24 @@ def create(args: argparse.Namespace) -> None:
     print(f"{target.name} is ready, run Claude Code with: systemd-claude run {target.name}")
 
 
+def clone(args: argparse.Namespace) -> None:
+    require_user()
+    source = config.load_machine(args.name)
+    if config.find_config(args.new):
+        raise Error(f"{args.new} already has a configuration")
+    target = replace(source, name=args.new)
+    config.require_unique_slot(target)
+    if not args.snapshot:
+        require_stopped(source)
+    as_root("hook", "configure", target.name, stdin=target.to_toml())
+    try:
+        as_root("hook", "clone", target.name, f"{source.name}@{args.snapshot or ''}")
+    except Error:
+        as_root("hook", "unconfigure", target.name)
+        raise
+    print(f"{target.name} is ready, run Claude Code with: systemd-claude run {target.name}")
+
+
 def update(args: argparse.Namespace) -> int | None:
     require_user()
     target = config.load_machine(args.name)
@@ -266,6 +284,16 @@ def unconfigure(args: argparse.Namespace) -> None:
     (config.CREATED_DIR / f"{args.name}.toml").unlink(missing_ok=True)
 
 
+def copy_root(args: argparse.Namespace) -> None:
+    target = config.load_machine(args.name)
+    if target.root.exists():
+        raise Error(f"{target.root} already exists")
+    name, _, label = args.value.partition("@")
+    source = config.load_machine(name)
+    rootfs.copy_tree(snapshots.find(source, label) if label else source.root, target.root)
+    rootfs.reset_identity(target.root)
+
+
 def delete(args: argparse.Namespace) -> None:
     target = config.load_machine(args.name)
     snapshots.remove_all(target)
@@ -283,6 +311,7 @@ HOOKS: dict[str, Command] = {
     "unconfigure": unconfigure,
     "create": lambda args: rootfs.create(load_built(args)),
     "update": lambda args: get_distro(load_built(args)).install(),
+    "clone": copy_root,
     "remove": delete,
     "snapshot": lambda args: snapshots.create(config.load_machine(args.name), args.value),
     "snapshot-update": lambda args: snapshots.create_automatic(config.load_machine(args.name)),
@@ -296,17 +325,7 @@ HOOKS: dict[str, Command] = {
 }
 
 
-def build_parser() -> argparse.ArgumentParser:
-    main_parser = argparse.ArgumentParser(prog="systemd-claude")
-    commands = main_parser.add_subparsers(required=True, metavar="command")
-
-    def command(name: str, function: Command, description: str) -> argparse.ArgumentParser:
-        sub = commands.add_parser(name, help=description, description=description)
-        sub.set_defaults(function=function)
-        sub.add_argument("name")
-        return sub
-
-    sub = command("create", create, "create a machine")
+def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument(
         "--image",
         help="<flake>#<nixosConfiguration>, or a Garuda root directory or tar archive, "
@@ -348,6 +367,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--guest-user", default="claude")
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    main_parser = argparse.ArgumentParser(prog="systemd-claude")
+    commands = main_parser.add_subparsers(required=True, metavar="command")
+
+    def command(name: str, function: Command, description: str) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=description, description=description)
+        sub.set_defaults(function=function)
+        sub.add_argument("name")
+        return sub
+
+    add_create_options(command("create", create, "create a machine"))
+
+    sub = command("clone", clone, "copy a stopped machine or a snapshot to a new machine")
+    sub.add_argument("new", help="name of the new machine")
+    sub.add_argument("--snapshot", metavar="LABEL", help="copy this snapshot instead")
 
     command("start", start, "start a machine")
     command("stop", stop, "stop a machine")

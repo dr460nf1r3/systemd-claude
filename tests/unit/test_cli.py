@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from systemd_claude import cli, config
+from systemd_claude import cli, config, rootfs
 from systemd_claude.config import Machine
 
 
@@ -172,3 +172,40 @@ def test_configure_and_unconfigure(call, monkeypatch):
 def test_desktop_needs_a_render_node(call):
     declare(render_node="none")
     assert "needs a GPU" in call("desktop", "test")
+
+
+def test_clone_copies_the_configuration(call, commands):
+    declare(shares=["/data"])
+    commands.failing.append("is-active")
+    assert call("clone", "test", "copy") is None
+    assert commands.lines()[-2:] == [
+        "sudo /bin/systemd-claude hook configure copy",
+        "sudo /bin/systemd-claude hook clone copy test@",
+    ]
+    assert 'shares = ["/data"]' in commands.inputs[-2]
+
+
+def test_clone_needs_a_stopped_machine_or_a_snapshot(call, commands):
+    declare()
+    assert "is running" in call("clone", "test", "copy")
+    assert call("clone", "test", "copy", "--snapshot", "before") is None
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook clone copy test@before"
+
+
+def test_failed_clone_drops_the_configuration(call, commands):
+    declare()
+    commands.failing += ["is-active", "hook clone"]
+    assert "failed" in call("clone", "test", "copy")
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook unconfigure copy"
+
+
+def test_clone_gets_a_new_machine_id(call, commands):
+    declare()
+    copy = declare("copy")
+    commands.failing.append("machinectl")
+    assert "failed" in call("hook", "clone", "copy", "test@")
+    (copy.root / "etc").mkdir(parents=True)
+    (copy.root / "etc/machine-id").write_text("0123")
+    assert "already exists" in call("hook", "clone", "copy", "test@")
+    rootfs.reset_identity(copy.root)
+    assert (copy.root / "etc/machine-id").read_text() == ""

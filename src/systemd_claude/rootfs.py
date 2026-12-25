@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .config import Error, Machine, require_unique_slot
 from .distros import get_distro
-from .run import is_successful
+from .run import is_successful, run
 
 
 def create(machine: Machine) -> None:
@@ -36,6 +36,19 @@ def delete_tree(root: Path) -> None:
     # systemd creates nested subvolumes such as var/lib/portables, machinectl handles them
     if not is_successful("machinectl", "remove", root.name):
         shutil.rmtree(root)
+
+
+def copy_tree(source: Path, target: Path) -> None:
+    """Copies a root directory, as a snapshot on Btrfs."""
+    # Unlike btrfs subvolume snapshot, this includes nested subvolumes
+    run("machinectl", "clone", source.name, target.name)
+
+
+def reset_identity(root: Path) -> None:
+    """Lets systemd create a new machine ID, which the journal and D-Bus tell machines apart by."""
+    machine_id = root / "etc/machine-id"
+    if machine_id.is_file() and not machine_id.is_symlink():
+        machine_id.write_text("")
 
 
 def _make_root(root: Path) -> None:

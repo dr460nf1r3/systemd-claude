@@ -89,11 +89,25 @@ The snapshot is kept and can be restored again. A machine that is declared in th
 
 Snapshots share their data with the machine, so a new one takes almost no space. It grows as the machine changes. Delete those you no longer need with `systemd-claude remove-snapshot claude <label>`.
 
+## Copying a machine
+
+`clone` creates a new machine with the content and the configuration of another one, including the login of Claude Code:
+
+```console
+$ systemd-claude stop claude
+$ systemd-claude clone claude experiment
+```
+
+where `experiment` is the name of the new machine. Add `--snapshot <label>` to copy a snapshot. In this case, the machine can keep running. On Btrfs, both machines share the data that they have in common. On other file systems, everything is copied.
+
+The new machine is not declared in the NixOS module. Its configuration is in `/var/lib/systemd-claude/experiment.toml`.
+
 ## Commands
 
 | Command                                         | Effect                                                                              |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `systemd-claude create <name>`                  | creates a machine                                                                   |
+| `systemd-claude clone <name> <new_name>`        | copies a stopped machine to a new one                                               |
 | `systemd-claude run <name> [arguments]`         | runs Claude Code in the current directory                                           |
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |

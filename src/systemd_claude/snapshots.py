@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import rootfs
 from .config import Error, Machine
-from .run import capture_output, is_successful, run
+from .run import capture_output, is_successful
 
 LABEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 AUTOMATIC_PREFIX = "update-"
@@ -40,7 +40,7 @@ def create(machine: Machine, label: str) -> None:
         raise Error(f"{machine.name} already has a snapshot {label}")
     if not is_supported(machine):
         raise Error(f"snapshots need Btrfs, {machine.root} is not a Btrfs subvolume")
-    _clone(machine.root, target)
+    rootfs.copy_tree(machine.root, target)
 
 
 def create_automatic(machine: Machine) -> None:
@@ -54,16 +54,16 @@ def create_automatic(machine: Machine) -> None:
 
 
 def restore(machine: Machine, label: str) -> None:
-    snapshot = _find(machine, label)
+    snapshot = find(machine, label)
     staged = machine.root.with_name(f"{machine.name}.restore")
     rootfs.delete_tree(staged)
-    _clone(snapshot, staged)
+    rootfs.copy_tree(snapshot, staged)
     rootfs.delete_tree(machine.root)
     staged.rename(machine.root)
 
 
 def remove(machine: Machine, label: str) -> None:
-    rootfs.delete_tree(_find(machine, label))
+    rootfs.delete_tree(find(machine, label))
 
 
 def remove_all(machine: Machine) -> None:
@@ -78,13 +78,8 @@ def print_list(machine: Machine) -> None:
         print(f"{label:24} {created[1] if created else ''}")
 
 
-def _find(machine: Machine, label: str) -> Path:
+def find(machine: Machine, label: str) -> Path:
     path = get_path(machine, label)
     if not path.exists():
         raise Error(f"{machine.name} has no snapshot {label}")
     return path
-
-
-def _clone(source: Path, target: Path) -> None:
-    # Unlike btrfs subvolume snapshot, this includes nested subvolumes
-    run("machinectl", "clone", source.name, target.name)
