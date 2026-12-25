@@ -1,9 +1,12 @@
 """How the Plasma desktop of a machine is shown: in a window on the host, or not at all."""
 
-from .config import Machine
+from typing import BinaryIO
+
+from .config import Error, Machine
 from .run import is_successful, run
 
 UNIT = "systemd-claude-desktop.service"
+CLIPBOARD_TYPES = ("text/plain;charset=utf-8", "text/plain", "image/png")
 SCREENSHOT = """
 file=$(mktemp --suffix=.png)
 trap 'rm "$file"' EXIT
@@ -17,6 +20,15 @@ def render_environment(machine: Machine, *, headless: bool) -> str:
     if headless:
         return f"KWIN_ARGUMENTS=--virtual {arguments}\n"
     return f"KWIN_ARGUMENTS={arguments}\nWAYLAND_DISPLAY=/run/systemd-claude/wayland-0\n"
+
+
+def choose_clipboard_type(listing: BinaryIO) -> str:
+    listing.seek(0)
+    offered = listing.read().decode().split("\n")
+    for kind in CLIPBOARD_TYPES:
+        if kind in offered:
+            return kind
+    raise Error("the clipboard contains neither text nor a PNG image")
 
 
 def is_active(machine: Machine) -> bool:

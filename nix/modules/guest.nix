@@ -90,6 +90,7 @@ in
         llm-agents.packages.${system}.claude-code
         self.packages.${system}.kwin-mcp
         pkgs.git
+        pkgs.wl-clipboard
       ];
 
       etc."systemd-claude/mcp.json".source = ../../src/systemd_claude/data/mcp.json;

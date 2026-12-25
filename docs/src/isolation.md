@@ -22,6 +22,8 @@ A machine keeps Claude Code away from your home directory, your credentials and 
 - The GPU driver of the host through the render node. Set `render_node` to `none` to prevent this. The desktop does not work then, because KWin needs a render node.
 - The KVM code of the kernel, if `kvm` is set
 
+- The clipboard of the host, while a window of the machine has the focus. The desktop of the machine does not use it. A program can open its own window on the host through the Wayland socket and read the clipboard, but this window is visible to you.
+
 ## Reducing the exposure
 
 Share single projects instead of a directory with all of them, and commit your work before a session, so that `git diff` shows what has changed. `git status` does not show changes in `.git/hooks/`.

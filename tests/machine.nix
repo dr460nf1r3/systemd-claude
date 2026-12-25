@@ -75,6 +75,7 @@ in
 
     environment.systemPackages = [
       pkgs.file
+      pkgs.wl-clipboard
       pkgs.kdePackages.kwin
     ];
     hardware.graphics.enable = true;
@@ -296,6 +297,15 @@ in
         host.succeed("file /srv/share/headless.png | grep 'PNG image data, 1000 x 700'")
         assert "nothing" in host.succeed(alice("systemd-claude status test"))
         host.copy_from_machine("/srv/share/headless.png")
+
+    with subtest("the clipboard is copied on request"):
+        host.succeed(alice("echo -n from-host | wl-copy --type 'text/plain;charset=utf-8' 2>/dev/null"))
+        host.fail(guest("wl-paste | grep from-host"))
+        host.succeed(alice("systemd-claude clipboard test push"))
+        host.succeed(guest("wl-paste | grep from-host"))
+        host.succeed(guest("systemd-run --user wl-copy --foreground from-guest && sleep 1"))
+        host.succeed(alice("systemd-claude clipboard test pull"))
+        host.succeed(alice("wl-paste | grep from-guest"))
 
     with subtest("Plasma runs in a window on the host"):
         host.succeed(alice("systemd-claude desktop test"))

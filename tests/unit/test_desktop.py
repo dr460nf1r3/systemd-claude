@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import pytest
 
 from systemd_claude import desktop
@@ -40,3 +42,10 @@ def test_an_open_window_is_kept(target, commands):
 def test_rejects_windows(values):
     with pytest.raises(Error, match="window_"):
         Machine(name="test", distro="nixos", image="x", owner="alice", **values)
+
+
+def test_text_is_preferred_in_the_clipboard():
+    assert desktop.choose_clipboard_type(BytesIO(b"image/png\ntext/plain\n")) == "text/plain"
+    assert desktop.choose_clipboard_type(BytesIO(b"image/png\n")) == "image/png"
+    with pytest.raises(Error, match="neither"):
+        desktop.choose_clipboard_type(BytesIO(b"application/x-kde-cutselection\n"))

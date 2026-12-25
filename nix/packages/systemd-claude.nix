@@ -2,6 +2,7 @@
   lib,
   python3Packages,
   btrfs-progs,
+  wl-clipboard,
   coreutils,
   dnsmasq,
   gnutar,
@@ -35,6 +36,7 @@ python3Packages.buildPythonApplication {
     ":"
     (lib.makeBinPath [
       btrfs-progs
+      wl-clipboard
       coreutils
       dnsmasq
       gnutar

@@ -66,6 +66,8 @@ If the desktop is not open, `systemd-claude run` starts it without a window, so 
 
 `systemd-claude screenshot claude` saves a picture of the desktop in the current directory of the host. It works with and without a window.
 
+The host and the machine have separate clipboards. `systemd-claude clipboard claude push` copies the clipboard of the host to the machine, and `pull` copies it back. Text and PNG images are supported.
+
 The size and the scaling are set with `window_size` and `window_scale`. They apply when the desktop is started the next time after the restart of the machine.
 
 ## Shell
@@ -153,6 +155,7 @@ To discard the changes of a machine on every stop, set `ephemeral` to `true` in 
 | `systemd-claude jobs <name> [action] [id]`      | lists background jobs, or opens or ends one                                         |
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
+| `systemd-claude clipboard <name> push`          | copies the clipboard to the machine, or back with `pull`                            |
 | `systemd-claude screenshot <name> [file]`       | saves a picture of the desktop on the host                                          |
 | `systemd-claude start <name>`                   | starts a machine and waits until it has booted                                      |
 | `systemd-claude status <name>`                  | shows the state of a machine                                                        |

@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryFile
 from typing import BinaryIO
 
 from . import config, desktop, doctor, machine, network, notify, rootfs, snapshots, status, wayland
@@ -235,15 +236,47 @@ def open_desktop(args: argparse.Namespace) -> None:
     desktop.start(target, headless=args.headless)
 
 
-def take_screenshot(args: argparse.Namespace) -> None:
-    require_user()
-    target = config.load_machine(args.name)
+def load_with_desktop(name: str) -> Machine:
+    target = config.load_machine(name)
     if not machine.is_running(target) or not desktop.is_active(target):
         raise Error(f"no desktop, start it with: systemd-claude desktop {target.name}")
+    return target
+
+
+def copy_clipboard(args: argparse.Namespace) -> None:
+    require_user()
+    target = load_with_desktop(args.name)
+    with TemporaryFile() as types, TemporaryFile() as content:
+        if args.direction == "push":
+            run("wl-paste", "--list-types", check=False, stdout=types)
+            kind = desktop.choose_clipboard_type(types)
+            run("wl-paste", "--no-newline", f"--type={kind}", stdout=content)
+            content.seek(0)
+            # wl-copy stays in the background to offer the content
+            status_code = run_in_guest(
+                target, ["wl-copy", f"--type={kind}"], Path("/"), keep_processes=True, stdin=content
+            )
+        else:
+            run_in_guest(target, ["wl-paste", "--list-types"], Path("/"), stdout=types)
+            kind = desktop.choose_clipboard_type(types)
+            paste = ["wl-paste", "--no-newline", f"--type={kind}"]
+            status_code = run_in_guest(target, paste, Path("/"), stdout=content)
+            content.seek(0)
+            if status_code == 0:
+                run("wl-copy", f"--type={kind}", stdin=content)
+    if status_code != 0:
+        raise Error(f"the clipboard of {target.name} is not available")
+
+
+def take_screenshot(args: argparse.Namespace) -> None:
+    require_user()
+    target = load_with_desktop(args.name)
     now = datetime.now().astimezone()
     path = args.file or Path(f"{target.name}-{now:%Y%m%d-%H%M%S}.png")
     with path.open("xb") as file:
-        status_code = run_in_guest(target, ["bash", "-c", desktop.SCREENSHOT], Path("/"), file)
+        status_code = run_in_guest(
+            target, ["bash", "-c", desktop.SCREENSHOT], Path("/"), stdout=file
+        )
     if status_code != 0:
         path.unlink()
         raise Error("Spectacle did not take a screenshot")
@@ -261,14 +294,14 @@ def run_in_guest(
     target: Machine,
     command: list[str],
     directory: Path,
-    output: BinaryIO | None = None,
     *,
     keep_processes: bool = False,
+    **streams: BinaryIO,
 ) -> int:
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
         ensure_helper(target, "wayland", "wayland-0")
-    terminal = "--pty" if sys.stdin.isatty() and not output else "--pipe"
+    terminal = "--pty" if sys.stdin.isatty() and not streams else "--pipe"
     return run(
         "sudo", "systemd-run", f"--machine={target.guest_user}@{target.name}", "--user",
         "--quiet", "--collect", "--wait", terminal,
@@ -283,7 +316,7 @@ def run_in_guest(
         # kwin_wayland_wrapper numbers its socket from 1
         "--setenv=WAYLAND_DISPLAY=wayland-1",
         "--", "/usr/bin/env", "bash", "-lc", 'exec "$@"', "bash", *command,
-        check=False, stdout=output,
+        check=False, **streams,
     ).returncode  # fmt: skip
 
 
@@ -549,6 +582,18 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
 
+def add_snapshot_commands(command: Callable[..., argparse.ArgumentParser]) -> None:
+    sub = command("snapshot", snapshot, "take a snapshot of a stopped machine")
+    sub.add_argument("label", nargs="?", help="default: the date and time")
+    command("snapshots", list_snapshots, "list the snapshots of a machine")
+    sub = command("restore", restore, "replace a stopped machine with one of its snapshots")
+    sub.add_argument("label")
+    sub.add_argument("--yes", action="store_true", help="do not ask")
+    sub = command("remove-snapshot", remove_snapshot, "delete a snapshot")
+    sub.add_argument("label")
+    sub.add_argument("--yes", action="store_true", help="do not ask")
+
+
 def build_parser() -> argparse.ArgumentParser:
     main_parser = argparse.ArgumentParser(prog="systemd-claude")
     commands = main_parser.add_subparsers(required=True, metavar="command")
@@ -569,20 +614,14 @@ def build_parser() -> argparse.ArgumentParser:
     command("stop", stop, "stop a machine")
     sub = command("desktop", open_desktop, "open the Plasma desktop of a machine in a window")
     sub.add_argument("--headless", action="store_true", help="run it without a window")
+    sub = command("clipboard", copy_clipboard, "copy the clipboard to the machine or back")
+    sub.add_argument("direction", choices=("push", "pull"), help="push copies to the machine")
     sub = command("screenshot", take_screenshot, "save a picture of the desktop on the host")
     sub.add_argument("file", nargs="?", type=Path, help="default: a PNG in the current directory")
     command("update", update, "take a snapshot of a stopped machine and update it")
     command("prompt", print_prompt, "show what Claude Code is told about a machine")
 
-    sub = command("snapshot", snapshot, "take a snapshot of a stopped machine")
-    sub.add_argument("label", nargs="?", help="default: the date and time")
-    command("snapshots", list_snapshots, "list the snapshots of a machine")
-    sub = command("restore", restore, "replace a stopped machine with one of its snapshots")
-    sub.add_argument("label")
-    sub.add_argument("--yes", action="store_true", help="do not ask")
-    sub = command("remove-snapshot", remove_snapshot, "delete a snapshot")
-    sub.add_argument("label")
-    sub.add_argument("--yes", action="store_true", help="do not ask")
+    add_snapshot_commands(command)
 
     command("status", show_status, "show the state of a machine and what runs in it")
     sub = command("logs", show_logs, "show the journal of a machine")
