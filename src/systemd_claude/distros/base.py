@@ -31,6 +31,10 @@ class Distro(ABC):
     def install(self) -> None:
         """Installs the image into the root directory, which exists."""
 
+    def build_package_command(self) -> list[str]:
+        """Return the command that installs the packages, run as the guest user."""
+        return []
+
     def is_declared(self) -> bool:
         """Whether the start of the machine keeps it in sync with the image."""
         return False

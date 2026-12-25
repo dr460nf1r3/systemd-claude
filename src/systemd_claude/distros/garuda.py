@@ -58,6 +58,12 @@ class Garuda(Distro):
         self._install_kwin_mcp()
         self._configure_units()
 
+    def build_package_command(self) -> list[str]:
+        if not self.machine.packages:
+            return []
+        # Arch Linux does not support installing packages without a full upgrade
+        return ["sudo", "pacman", "-Syu", "--needed", "--noconfirm", *self.machine.packages]
+
     def _unpack(self) -> None:
         image, root = Path(self.machine.image), self.machine.root
         if (image / "usr").is_dir():

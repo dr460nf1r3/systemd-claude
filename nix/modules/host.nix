@@ -38,7 +38,20 @@ let
         image = mkOption {
           type = types.str;
           default = "${(defaultGuest.extendModules {
-            modules = [ { systemd-claude.user = config.guest_user; } ] ++ config.modules;
+            modules = [
+              (
+                { pkgs, ... }:
+                {
+                  systemd-claude.user = config.guest_user;
+                  environment.systemPackages = map (
+                    name:
+                    lib.attrByPath (lib.splitString "." name) (throw "systemd-claude: no package ${name} in nixpkgs")
+                      pkgs
+                  ) config.packages;
+                }
+              )
+            ]
+            ++ config.modules;
           }).config.system.build.toplevel
           }";
           defaultText = "the NixOS configuration of this flake, extended with `modules`";
@@ -187,6 +200,31 @@ let
           description = ''
             Entries of the owner's `~/.claude` that the machine sees read-only. Machines that do
             not run NixOS also see the host's `/nix/store`, because Home Manager links into it.
+          '';
+        };
+
+        packages = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [
+            "rustup"
+            "nodejs"
+          ];
+          description = ''
+            Names of packages to install, from nixpkgs or from the repositories of Garuda Linux.
+            They are added to the default `image`. If `image` is the store path of another NixOS
+            system, add them to its configuration instead.
+          '';
+        };
+
+        setup = mkOption {
+          type = types.lines;
+          default = "";
+          example = "rustup default stable";
+          description = ''
+            Bash script that `guest_user` runs in the machine after the first start, and again after
+            the script has changed. It stops at the first command that fails, and is then repeated at
+            the next start.
           '';
         };
 

@@ -35,6 +35,8 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                   |
 | `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code             |
 | `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                |
+| `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                            |
+| `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                |
 | `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt) |
 
 `distro`, `image` and `owner` are required. The paths in `shares` and `read_only_shares` must be absolute and cannot contain spaces, `:`, `\` or `%`.
@@ -90,32 +92,55 @@ ports = [8080]
 kvm = true
 ```
 
+## Packages and setup script
+
+`packages` lists the packages that the machine needs, and `setup` is a Bash script for everything else:
+
+```toml
+packages = ["rustup", "nodejs"]
+setup = """
+rustup default stable
+"""
+```
+
+Both are applied after the first start, and again after they have changed. The packages come first. `start` and `run` wait until both are done, so the first start takes longer.
+
+- On Garuda Linux, the packages are installed with `pacman -Syu`, which also upgrades the machine.
+- With the NixOS module, the packages of a NixOS machine are part of its system. `kdePackages.kate` and other nested names work, too. Other NixOS machines install them with `nix profile add`.
+- Packages that you remove from the list stay installed, except with the NixOS module.
+
+The script runs as `guest_user` and can use _sudo_. It has to work when it runs a second time. If a command fails, the script stops, a warning is shown and the script is repeated at the next start. The machine can be used in the meantime.
+
+A machine with `ephemeral` loses the installed files when it stops, so both are applied at every start.
+
 ## Command line options
 
 `systemd-claude create` writes the file from its options:
 
-| Option              | Key                |
-| ------------------- | ------------------ |
-| `--image`           | `image`            |
-| `--distro`          | `distro`           |
-| `--share`           | `shares`           |
-| `--share-read-only` | `read_only_shares` |
-| `--hide`            | `hidden_files`     |
-| `--protect`         | `read_only_files`  |
-| `--port`            | `ports`            |
-| `--render-node`     | `render_node`      |
-| `--window-size`     | `window_size`      |
-| `--window-scale`    | `window_scale`     |
-| `--kvm`             | `kvm`              |
-| `--ephemeral`       | `ephemeral`        |
-| `--memory`          | `memory`           |
-| `--cpus`            | `cpus`             |
-| `--tasks`           | `tasks`            |
-| `--allow-domain`    | `allow_domains`    |
-| `--block-domain`    | `block_domains`    |
-| `--allow-network`   | `allow_networks`   |
-| `--guest-user`      | `guest_user`       |
-| `--claude-config`   | `claude_config`    |
-| `--prompt`          | `prompt`           |
+| Option              | Key                       |
+| ------------------- | ------------------------- |
+| `--image`           | `image`                   |
+| `--distro`          | `distro`                  |
+| `--share`           | `shares`                  |
+| `--share-read-only` | `read_only_shares`        |
+| `--hide`            | `hidden_files`            |
+| `--protect`         | `read_only_files`         |
+| `--port`            | `ports`                   |
+| `--render-node`     | `render_node`             |
+| `--window-size`     | `window_size`             |
+| `--window-scale`    | `window_scale`            |
+| `--kvm`             | `kvm`                     |
+| `--ephemeral`       | `ephemeral`               |
+| `--memory`          | `memory`                  |
+| `--cpus`            | `cpus`                    |
+| `--tasks`           | `tasks`                   |
+| `--allow-domain`    | `allow_domains`           |
+| `--block-domain`    | `block_domains`           |
+| `--allow-network`   | `allow_networks`          |
+| `--guest-user`      | `guest_user`              |
+| `--claude-config`   | `claude_config`           |
+| `--package`         | `packages`                |
+| `--setup`           | `setup`, read from a file |
+| `--prompt`          | `prompt`                  |
 
 `--share`, `--port` and the network options can be repeated. Without `--distro`, an image with a `#` is taken as NixOS and everything else as Garuda Linux. `owner` is the user who runs the command. The remaining keys can only be set in the file.

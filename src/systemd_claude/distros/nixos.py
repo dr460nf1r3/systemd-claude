@@ -44,6 +44,12 @@ class NixOS(Distro):
         if not os.path.lexists(release):
             release.write_text((system / "etc/os-release").read_text())
 
+    def build_package_command(self) -> list[str]:
+        # The NixOS module of the host adds them to the system
+        if self.is_declared() or not self.machine.packages:
+            return []
+        return [*NIX, "profile", "add", *(f"nixpkgs#{name}" for name in self.machine.packages)]
+
     def is_declared(self) -> bool:
         return self.machine.image.startswith("/nix/store/")
 

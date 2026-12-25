@@ -163,6 +163,11 @@ in
         kvm = true;
         memory = "4G";
         cpus = 7;
+        packages = [ "cowsay" ];
+        setup = ''
+          echo run >> ~/setup-runs
+          test -e ~/setup-allowed
+        '';
         claude_config = [
           "skills"
           "CLAUDE.md"
@@ -348,6 +353,9 @@ in
         assert "the desktop" in output and "/srv/docs" in output, output
         host.succeed(alice("systemd-claude logs test --lines=1"))
 
+    with subtest("packages and setup script"):
+        host.succeed(guest("cowsay hello && grep -c run ~/setup-runs | grep -x 1 && touch ~/setup-allowed"))
+
     with subtest("a changed configuration waits for the desktop"):
         config = host.succeed("cat /etc/systemd-claude/test.toml").replace("cpus = 7", "cpus = 6")
         host.succeed(f"rm /etc/systemd-claude/test.toml && echo {shlex.quote(config)} > /etc/systemd-claude/test.toml")
@@ -356,7 +364,8 @@ in
         host.succeed("systemctl --machine=claude@test --user stop systemd-claude-desktop")
         host.wait_until_succeeds("systemctl restart systemd-claude-refresh && "
             "systemctl show systemd-nspawn@test --property=CPUQuotaPerSecUSec | grep 6s", timeout=90)
-        host.succeed(guest("true"))
+        host.succeed("systemd-claude start test")
+        host.succeed(guest("grep -c run ~/setup-runs | grep -x 2"))
 
     with subtest("stop cleans up"):
         host.succeed(alice("systemd-claude stop test"))

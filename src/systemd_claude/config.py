@@ -24,6 +24,7 @@ DISTRO_NAMES = ("garuda", "nixos")
 NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
 # No leading dot, so .credentials.json cannot be shared
 CLAUDE_CONFIG_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+PACKAGE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9@._+-]*")
 MIN_SCALE, MAX_SCALE = 0.5, 4
 WINDOW_SIZE_PATTERN = re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")
 MEMORY_PATTERN = re.compile(r"[1-9][0-9]*[KMGT%]")
@@ -71,6 +72,8 @@ class Machine:
     notifications: bool = True
     claude_args: list[str] = field(default_factory=list)
     claude_config: list[str] = field(default_factory=list)
+    packages: list[str] = field(default_factory=list)
+    setup: str = ""
     prompt: str = ""
 
     def __post_init__(self) -> None:
@@ -80,6 +83,9 @@ class Machine:
             raise Error(f"distro must be {' or '.join(DISTRO_NAMES)}, not {self.distro!r}")
         self._check_shares()
         self._check_limits()
+        for package in self.packages:
+            if not PACKAGE_PATTERN.fullmatch(package):
+                raise Error(f"package {package!r} must be the name of a package")
         self._check_window()
         self._check_network()
 
@@ -207,6 +213,8 @@ class Machine:
             "notifications": self.notifications,
             "claude_args": self.claude_args,
             "claude_config": self.claude_config,
+            "packages": self.packages,
+            "setup": self.setup,
             "prompt": self.prompt,
         }
         # JSON strings, integers, booleans and arrays of them are valid TOML, but not the

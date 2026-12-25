@@ -21,6 +21,7 @@ from . import (
     network,
     notify,
     rootfs,
+    setup,
     snapshots,
     status,
     wayland,
@@ -118,6 +119,8 @@ def build_machine(args: argparse.Namespace) -> Machine:
         block_domains=args.block_domain,
         allow_networks=args.allow_network,
         claude_config=args.claude_config,
+        packages=args.package,
+        setup=args.setup.read_text() if args.setup else "",
         prompt=args.prompt,
     )
 
@@ -213,6 +216,7 @@ def start(args: argparse.Namespace) -> None:
     target = config.load_machine(args.name)
     if os.geteuid() == 0:
         machine.start(target, find_program())
+        setup.apply(target)
     else:
         ensure_started(target)
 
@@ -445,6 +449,7 @@ def refresh(args: argparse.Namespace) -> None:
     print(f"{target.name}: the configuration has changed, restarting")
     machine.stop(target)
     machine.start(target, find_program())
+    setup.apply(target)
 
 
 def show_status(args: argparse.Namespace) -> None:
@@ -591,6 +596,12 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         action="append",
         default=[],
         help="entry of ~/.claude to share read-only, such as skills or CLAUDE.md, repeatable",
+    )
+    sub.add_argument(
+        "--package", action="append", default=[], help="package to install, repeatable"
+    )
+    sub.add_argument(
+        "--setup", type=Path, metavar="FILE", help="Bash script that sets up the machine once"
     )
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
