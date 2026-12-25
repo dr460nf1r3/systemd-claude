@@ -1,0 +1,172 @@
+import json
+import pwd
+import re
+import tomllib
+import zlib
+from dataclasses import dataclass, field
+from ipaddress import IPv4Interface, IPv4Network
+from pathlib import Path
+
+DECLARED_DIR = Path("/etc/systemd-claude")
+CREATED_DIR = Path("/var/lib/systemd-claude")
+MACHINES_DIR = Path("/var/lib/machines")
+RUNTIME_DIR = Path("/run/systemd-claude")
+
+GUEST_ID = 1000
+# systemd's container UID range starts here, see https://systemd.io/UIDS-GIDS
+UID_BASE_MIN = 0x80000
+UID_RANGE = 0x10000
+SLOTS = 4096
+NETWORK = IPv4Network("10.91.0.0/18")
+
+# "ve-" plus the name must fit into the 15 characters of an interface name
+NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,11}")
+DOMAIN_PATTERN = re.compile(r"[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?")
+
+# RFC 1918, carrier-grade NAT (also Tailscale) and link-local addresses
+PRIVATE_NETWORKS = (
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+)
+
+
+class Error(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Machine:
+    name: str
+    distro: str
+    image: str
+    owner: str
+    guest_user: str = "claude"
+    shares: list[str] = field(default_factory=list)
+    share_gids: list[int] = field(default_factory=list)
+    ports: list[int] = field(default_factory=list)
+    allow_domains: list[str] = field(default_factory=list)
+    block_domains: list[str] = field(default_factory=list)
+    allow_networks: list[str] = field(default_factory=list)
+    block_networks: list[str] = field(default_factory=lambda: list(PRIVATE_NETWORKS))
+    render_node: str = "auto"
+    kvm: bool = False
+    claude_args: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not NAME_PATTERN.fullmatch(self.name):
+            raise Error(f"machine name {self.name!r} must match {NAME_PATTERN.pattern}")
+        if self.distro not in ("nixos", "garuda"):
+            raise Error(f"distro must be nixos or garuda, not {self.distro!r}")
+        for share in self.shares:
+            if not share.startswith("/") or re.search(r"[\s:\\%]", share):
+                raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")
+        for domain in (*self.allow_domains, *self.block_domains):
+            if not DOMAIN_PATTERN.fullmatch(domain):
+                raise Error(f"domain {domain!r} must be a plain name, it includes its subdomains")
+        for network in (*self.allow_networks, *self.block_networks):
+            try:
+                IPv4Network(network)
+            except ValueError as error:
+                raise Error(f"network {network!r}: {error}") from error
+
+    @property
+    def slot(self) -> int:
+        return zlib.crc32(self.name.encode()) % SLOTS
+
+    @property
+    def uid_base(self) -> int:
+        return UID_BASE_MIN + self.slot * UID_RANGE
+
+    @property
+    def interface(self) -> str:
+        return f"ve-{self.name}"
+
+    @property
+    def subnet(self) -> IPv4Network:
+        return IPv4Network((int(NETWORK.network_address) + self.slot * 4, 30))
+
+    @property
+    def host_address(self) -> IPv4Interface:
+        return IPv4Interface((self.subnet[1], 30))
+
+    @property
+    def guest_address(self) -> IPv4Interface:
+        return IPv4Interface((self.subnet[2], 30))
+
+    @property
+    def root(self) -> Path:
+        return MACHINES_DIR / self.name
+
+    @property
+    def runtime(self) -> Path:
+        return RUNTIME_DIR / self.name
+
+    @property
+    def exchange(self) -> Path:
+        """Host side of /run/systemd-claude in the machine."""
+        return self.runtime / "exchange"
+
+    @property
+    def unit(self) -> str:
+        return f"systemd-nspawn@{self.name}.service"
+
+    @property
+    def owner_entry(self) -> pwd.struct_passwd:
+        try:
+            return pwd.getpwnam(self.owner)
+        except KeyError as error:
+            raise Error(f"no user {self.owner!r} on this host") from error
+
+    def to_toml(self) -> str:
+        values = {
+            "distro": self.distro,
+            "image": self.image,
+            "owner": self.owner,
+            "guest_user": self.guest_user,
+            "shares": self.shares,
+            "share_gids": self.share_gids,
+            "ports": self.ports,
+            "allow_domains": self.allow_domains,
+            "block_domains": self.block_domains,
+            "allow_networks": self.allow_networks,
+            "block_networks": self.block_networks,
+            "render_node": self.render_node,
+            "kvm": self.kvm,
+            "claude_args": self.claude_args,
+        }
+        # JSON strings, booleans and arrays of strings or integers are valid TOML
+        return "".join(f"{key} = {json.dumps(value)}\n" for key, value in values.items())
+
+
+def find_config(name: str) -> Path | None:
+    for directory in (DECLARED_DIR, CREATED_DIR):
+        path = directory / f"{name}.toml"
+        if path.exists():
+            return path
+    return None
+
+
+def load_machine(name: str) -> Machine:
+    path = find_config(name)
+    if path is None:
+        raise Error(f"no machine {name!r}, see: systemd-claude create --help")
+    try:
+        return Machine(name=name, **tomllib.loads(path.read_text()))
+    except (TypeError, tomllib.TOMLDecodeError) as error:
+        raise Error(f"{path}: {error}") from error
+
+
+def load_machines() -> list[Machine]:
+    names = {
+        path.stem for directory in (DECLARED_DIR, CREATED_DIR) for path in directory.glob("*.toml")
+    }
+    return [load_machine(name) for name in sorted(names)]
+
+
+def require_unique_slot(machine: Machine) -> None:
+    for other in load_machines():
+        if other.name != machine.name and other.slot == machine.slot:
+            raise Error(f"{machine.name} gets the UID range of {other.name}, use another name")

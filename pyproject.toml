@@ -1,0 +1,86 @@
+[project]
+name = "systemd-claude"
+version = "0.1.0"
+description = "systemd-nspawn machines with a KDE Plasma desktop for Claude Code"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+systemd-claude = "systemd_claude.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "ANN401", # pass-through keyword arguments
+  "COM812", # conflicts with the formatter
+  "CPY001",
+  "D",
+  "EM",     # messages stay in the raise
+  "ISC001", # conflicts with the formatter
+  "S603",   # running host tools is the purpose
+  "S607",   # the tools come from PATH on Garuda and NixOS alike
+  "T201",
+  "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN", "ARG001", "INP001", "PLR2004", "S101", "SLF001"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+[tool.pytest]
+testpaths = ["tests/unit"]
+pythonpath = ["src"]
+addopts = [
+  "-ra",
+  "--strict-markers",
+  "--strict-config",
+  "--cov=systemd_claude",
+  "--cov-report=term-missing",
+  "--cov-fail-under=80",
+]
+
+[tool.coverage.run]
+branch = true
+omit = ["*/__main__.py"]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.environment]
+python-version = "3.11"
+root = ["src"]
+
+[tool.ty.rules]
+possibly-unresolved-reference = "error"
+unused-ignore-comment = "warn"
+
+[dependency-groups]
+dev = [{ include-group = "lint" }, { include-group = "test" }, { include-group = "audit" }]
+lint = [
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+test = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+]
+audit = [
+    "pip-audit>=2.10.1",
+]

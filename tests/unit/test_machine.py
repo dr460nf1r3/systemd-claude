@@ -1,0 +1,121 @@
+import pytest
+
+from systemd_claude import machine
+from systemd_claude.config import Error, Machine
+
+
+def make_machine(**values) -> Machine:
+    return Machine(name="test", distro="nixos", image="/flake#claude", owner="alice", **values)
+
+
+@pytest.fixture
+def units(monkeypatch, host):
+    monkeypatch.setattr(machine, "NSPAWN_DIR", host / "nspawn")
+    monkeypatch.setattr(machine, "UNIT_DIR", host / "units")
+    (host / "units").mkdir()
+    monkeypatch.setattr(machine.os, "chown", lambda *_: None)
+    proxyd = host / "proxyd"
+    proxyd.touch()
+    monkeypatch.setattr(machine, "HOST_PROXYD", (proxyd,))
+    monkeypatch.setattr(machine.network.shutil, "which", lambda name: f"/bin/{name}")
+    return host
+
+
+def test_idmap_maps_owner_and_groups_to_distinct_guest_ids(owner):
+    owner(1000, 100)
+    test = make_machine(share_gids=[65534])
+    base = test.uid_base
+    assert machine.build_idmap(test).split() == [
+        f"u:1000:{base + 1000}:1",
+        f"g:100:{base + 1000}:1",
+        f"g:1000:{base + 60000}:1",
+        f"g:65534:{base + 60001}:1",
+    ]
+
+
+def test_idmap_has_no_duplicate_when_uid_equals_gid(owner):
+    owner(1000, 1000)
+    assert machine.build_idmap(make_machine()).count("g:") == 1
+
+
+def test_nspawn_config_without_gpu_binds_no_device(host):
+    text = machine.render_nspawn_config(make_machine(shares=["/data"]), [])
+    assert "/dev/" not in text
+    assert "/test/shares/0:/data\n" in text
+
+
+def test_render_node_rejects_missing_device(tmp_path):
+    with pytest.raises(Error, match="does not exist"):
+        machine.find_render_node(make_machine(render_node=str(tmp_path / "renderD9")))
+
+
+def test_render_node_can_be_turned_off():
+    assert machine.find_render_node(make_machine(render_node="none")) is None
+
+
+def test_kvm_is_passed_to_the_machine(tmp_path, monkeypatch):
+    kvm = tmp_path / "kvm"
+    monkeypatch.setattr(machine, "KVM", kvm)
+    target = make_machine(render_node="none", kvm=True)
+    with pytest.raises(Error, match="does not exist"):
+        machine.find_devices(target)
+
+    kvm.touch()
+    devices = machine.find_devices(target)
+    assert f"Bind={kvm}\n" in machine.render_nspawn_config(target, devices)
+    assert f"DeviceAllow={kvm} rw\n" in machine.render_service_dropin(target, devices, "program")
+
+
+def test_kvm_is_off_by_default():
+    assert machine.find_devices(make_machine(render_node="none")) == []
+
+
+def test_start_writes_units_before_starting(units, owner, commands):
+    owner(1000, 100)
+    commands.failing.append("is-active")
+    share = units / "share"
+    share.mkdir()
+    test = make_machine(shares=[str(share)], ports=[8123], render_node="none")
+    (test.root / "etc").mkdir(parents=True)
+
+    machine.start(test, "/bin/systemd-claude")
+
+    dropin = units / "units/systemd-nspawn@test.service.d/50-systemd-claude.conf"
+    assert "ExecStartPre=/bin/systemd-claude hook prepare test" in dropin.read_text()
+    assert "PrivateUsersOwnership=map" in (units / "nspawn/test.nspawn").read_text()
+    assert "127.0.0.1:8123" in (units / "units/systemd-claude-test-port-8123.service").read_text()
+    assert commands.lines()[-3:] == [
+        "systemctl daemon-reload",
+        "systemctl restart systemd-claude-test-port-8123.socket",
+        "systemctl start systemd-nspawn@test.service",
+    ]
+
+    machine.stop(test)
+    assert not dropin.exists()
+    assert not list((units / "units").glob("*port*"))
+
+
+def test_start_does_nothing_when_running(units, commands):
+    machine.start(make_machine(), "/bin/systemd-claude")
+    assert commands.lines() == ["systemctl is-active --quiet systemd-nspawn@test.service"]
+
+
+def test_start_needs_a_root_file_system(units, commands):
+    commands.failing.append("is-active")
+    with pytest.raises(Error, match="no root file system"):
+        machine.start(make_machine(), "/bin/systemd-claude")
+
+
+def test_prepare_mounts_shares_with_idmap(units, owner, commands):
+    owner(1000, 100)
+    commands.failing.append("iptables")
+    test = make_machine(shares=["/data/Projects"])
+    test.runtime.mkdir()
+
+    machine.prepare(test)
+
+    mount = commands.calls[-1]
+    assert mount[:3] == ["mount", "--bind", "-o"]
+    assert mount[3].startswith("X-mount.idmap=u:1000:")
+    assert mount[4:] == ["/data/Projects", str(test.runtime / "shares/0")]
+    assert "Gateway=" in (test.runtime / "host0.network").read_text()

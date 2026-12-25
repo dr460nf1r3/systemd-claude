@@ -1,0 +1,59 @@
+{
+  lib,
+  python3Packages,
+  btrfs-progs,
+  coreutils,
+  dnsmasq,
+  gnutar,
+  iproute2,
+  ipset,
+  iptables,
+  util-linux,
+}:
+python3Packages.buildPythonApplication {
+  pname = "systemd-claude";
+  version = "0.1.0";
+  pyproject = true;
+
+  src = lib.fileset.toSource {
+    root = ../..;
+    fileset = lib.fileset.unions [
+      ../../README.md
+      ../../pyproject.toml
+      ../../src
+      ../../tests/unit
+    ];
+  };
+
+  build-system = [ python3Packages.uv-build ];
+
+  # systemd, sudo and nix come from the host, because they must match its running daemons
+  makeWrapperArgs = [
+    "--prefix"
+    "PATH"
+    ":"
+    (lib.makeBinPath [
+      btrfs-progs
+      coreutils
+      dnsmasq
+      gnutar
+      iproute2
+      ipset
+      iptables
+      util-linux
+    ])
+  ];
+
+  nativeCheckInputs = with python3Packages; [
+    pytest-cov-stub
+    pytestCheckHook
+  ];
+
+  pythonImportsCheck = [ "systemd_claude.cli" ];
+
+  meta = {
+    description = "systemd-nspawn machines with a KDE Plasma desktop for Claude Code";
+    mainProgram = "systemd-claude";
+    platforms = lib.platforms.linux;
+  };
+}

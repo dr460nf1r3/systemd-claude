@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kwin": {
+      "command": "kwin-mcp",
+      "args": ["--default-live-session"]
+    }
+  }
+}

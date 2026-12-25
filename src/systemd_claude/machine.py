@@ -1,0 +1,212 @@
+"""Runtime state of a machine: units, shares, ports and start and stop hooks."""
+
+import os
+import shutil
+from pathlib import Path
+
+from . import network, rootfs
+from .config import GUEST_ID, UID_RANGE, Error, Machine
+from .run import is_successful, run
+
+NSPAWN_DIR = Path("/run/systemd/nspawn")
+UNIT_DIR = Path("/run/systemd/system")
+HOST_PROXYD = (
+    Path("/usr/lib/systemd/systemd-socket-proxyd"),
+    Path("/run/current-system/systemd/lib/systemd/systemd-socket-proxyd"),
+)
+GUEST_PROXYD = {"garuda": HOST_PROXYD[0], "nixos": HOST_PROXYD[1]}
+RENDER_DRIVERS = ("amdgpu", "i915", "xe")
+KVM = Path("/dev/kvm")
+
+
+def is_running(machine: Machine) -> bool:
+    return is_successful("systemctl", "is-active", "--quiet", machine.unit)
+
+
+def find_render_node(machine: Machine) -> Path | None:
+    if machine.render_node == "none":
+        return None
+    if machine.render_node != "auto":
+        node = Path(machine.render_node)
+        if not node.exists():
+            raise Error(f"render node {node} does not exist")
+        return node
+    for entry in sorted(Path("/sys/class/drm").glob("renderD*")):
+        if (entry / "device/driver").resolve().name in RENDER_DRIVERS:
+            return Path("/dev/dri") / entry.name
+    return None
+
+
+def find_devices(machine: Machine) -> list[Path]:
+    node = find_render_node(machine)
+    devices = [node] if node else []
+    if machine.kvm:
+        if not KVM.exists():
+            raise Error(f"{KVM} does not exist, turn on virtualization in the firmware setup")
+        devices.append(KVM)
+    return devices
+
+
+def build_idmap(machine: Machine) -> str:
+    """Maps the owner to the guest user. Everything else is unmapped, so the guest can't write it.
+
+    The kernel refuses writes to files with an unmapped group, so files of further groups
+    need their GID in share_gids.
+    """
+    owner = machine.owner_entry
+    base = machine.uid_base
+    gids = [owner.pw_gid]
+    for gid in (owner.pw_uid, *machine.share_gids):
+        if gid not in gids:
+            gids.append(gid)
+    guest_gids = [GUEST_ID, *range(60000, 60000 + len(gids) - 1)]
+    entries = [f"u:{owner.pw_uid}:{base + GUEST_ID}:1"]
+    entries += [f"g:{gid}:{base + guest}:1" for gid, guest in zip(gids, guest_gids, strict=True)]
+    return " ".join(entries)
+
+
+def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
+    runtime = machine.runtime
+    guest_units = "/run/systemd/system"
+    lines = [
+        "[Exec]",
+        "Boot=yes",
+        f"PrivateUsers={machine.uid_base}:{UID_RANGE}",
+        "ResolvConf=off",
+        # Docker and Podman in the machine need them
+        "SystemCallFilter=@keyring bpf",
+        "",
+        "[Files]",
+        "PrivateUsersOwnership=map",
+        f"Bind={machine.exchange}:/run/systemd-claude",
+        f"BindReadOnly={runtime}/host0.network:/run/systemd/network/10-systemd-claude.network",
+    ]
+    lines += [f"Bind={runtime}/shares/{i}:{path}" for i, path in enumerate(machine.shares)]
+    for port in machine.ports:
+        for suffix in ("socket", "service"):
+            unit = f"systemd-claude-port-{port}.{suffix}"
+            lines.append(f"BindReadOnly={runtime}/guest/{unit}:{guest_units}/{unit}")
+    if machine.ports:
+        dropin = "sockets.target.d/50-systemd-claude.conf"
+        lines.append(f"BindReadOnly={runtime}/guest/sockets.conf:{guest_units}/{dropin}")
+    lines += [f"Bind={device}" for device in devices]
+    return "\n".join([*lines, "", "[Network]", "VirtualEthernet=yes", ""])
+
+
+def render_service_dropin(machine: Machine, devices: list[Path], program: str) -> str:
+    lines = [
+        "[Service]",
+        f"ExecStartPre={program} hook prepare {machine.name}",
+        f"ExecStartPost={program} hook network {machine.name}",
+        f"ExecStopPost={program} hook cleanup {machine.name}",
+    ]
+    lines += [f"DeviceAllow={device} rw" for device in devices]
+    return "\n".join([*lines, ""])
+
+
+def _render_socket_unit(listen: str, mode: str = "") -> str:
+    return f"[Socket]\nListenStream={listen}\n{mode}"
+
+
+def _render_proxy_unit(proxyd: Path, target: str, extra: str = "") -> str:
+    return f"[Service]\nExecStart={proxyd} {target}\n{extra}"
+
+
+def _write_ports(machine: Machine) -> list[str]:
+    if not machine.ports:
+        return []
+    host_proxyd = next((path for path in HOST_PROXYD if path.exists()), None)
+    if host_proxyd is None:
+        raise Error("systemd-socket-proxyd not found on this host")
+
+    guest = machine.runtime / "guest"
+    guest.mkdir(exist_ok=True)
+    sockets = []
+    for port in machine.ports:
+        path = f"{machine.exchange}/port-{port}.sock"
+        host_unit = f"systemd-claude-{machine.name}-port-{port}"
+        (UNIT_DIR / f"{host_unit}.socket").write_text(
+            _render_socket_unit(path, "SocketMode=0666\n")
+        )
+        (UNIT_DIR / f"{host_unit}.service").write_text(
+            _render_proxy_unit(host_proxyd, f"127.0.0.1:{port}", "DynamicUser=yes\n")
+        )
+        sockets.append(f"{host_unit}.socket")
+
+        guest_unit = f"systemd-claude-port-{port}"
+        (guest / f"{guest_unit}.socket").write_text(_render_socket_unit(f"127.0.0.1:{port}"))
+        (guest / f"{guest_unit}.service").write_text(
+            _render_proxy_unit(
+                GUEST_PROXYD[machine.distro], f"/run/systemd-claude/port-{port}.sock"
+            )
+        )
+    wants = " ".join(f"systemd-claude-port-{port}.socket" for port in machine.ports)
+    (guest / "sockets.conf").write_text(f"[Unit]\nWants={wants}\n")
+    return sockets
+
+
+def _make_runtime(machine: Machine) -> None:
+    owner = machine.owner_entry
+    machine.runtime.parent.mkdir(mode=0o755, exist_ok=True)
+    for path, mode in ((machine.runtime, 0o700), (machine.exchange, 0o755)):
+        path.mkdir(exist_ok=True)
+        path.chmod(mode)
+        os.chown(path, owner.pw_uid, owner.pw_gid)
+
+
+def start(machine: Machine, program: str) -> None:
+    if is_running(machine):
+        return
+    rootfs.sync_declared(machine)
+    if not (machine.root / "etc").is_dir():
+        raise Error(f"{machine.name} has no root file system, run: systemd-claude create")
+    for share in machine.shares:
+        if not Path(share).is_dir():
+            raise Error(f"share {share} is not a directory")
+
+    devices = find_devices(machine)
+    _make_runtime(machine)
+    sockets = _write_ports(machine)
+    NSPAWN_DIR.mkdir(parents=True, exist_ok=True)
+    (NSPAWN_DIR / f"{machine.name}.nspawn").write_text(render_nspawn_config(machine, devices))
+    (UNIT_DIR / network.get_dns_unit(machine)).write_text(network.render_dns_unit(machine))
+    dropin = UNIT_DIR / f"{machine.unit}.d"
+    dropin.mkdir(parents=True, exist_ok=True)
+    (dropin / "50-systemd-claude.conf").write_text(render_service_dropin(machine, devices, program))
+
+    run("systemctl", "daemon-reload")
+    if sockets:
+        run("systemctl", "restart", *sockets)
+    run("systemctl", "start", machine.unit)
+
+
+def stop(machine: Machine) -> None:
+    run("systemctl", "stop", machine.unit)
+    names = [f"systemd-claude-{machine.name}-port-{port}" for port in machine.ports]
+    units = [f"{name}.{suffix}" for name in names for suffix in ("socket", "service")]
+    if units:
+        run("systemctl", "stop", *units, check=False)
+    for unit in units:
+        (UNIT_DIR / unit).unlink(missing_ok=True)
+    (NSPAWN_DIR / f"{machine.name}.nspawn").unlink(missing_ok=True)
+    (UNIT_DIR / network.get_dns_unit(machine)).unlink(missing_ok=True)
+    shutil.rmtree(UNIT_DIR / f"{machine.unit}.d", ignore_errors=True)
+    run("systemctl", "daemon-reload")
+
+
+def prepare(machine: Machine) -> None:
+    cleanup(machine)
+    (machine.runtime / "host0.network").write_text(network.render_guest_network(machine))
+    for index, share in enumerate(machine.shares):
+        target = machine.runtime / "shares" / str(index)
+        target.mkdir(parents=True, exist_ok=True)
+        options = f"X-mount.idmap={build_idmap(machine)}"
+        run("mount", "--bind", "-o", options, share, target)
+
+
+def cleanup(machine: Machine) -> None:
+    network.remove_rules(machine)
+    for index in range(len(machine.shares)):
+        target = machine.runtime / "shares" / str(index)
+        while os.path.ismount(target):
+            run("umount", target)

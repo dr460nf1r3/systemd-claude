@@ -1,0 +1,130 @@
+import sys
+from typing import Any
+
+import pytest
+
+from systemd_claude import cli, config
+from systemd_claude.config import Machine
+
+
+@pytest.fixture
+def call(host, commands, monkeypatch):
+    monkeypatch.setattr(cli, "find_program", lambda: "/bin/systemd-claude")
+    monkeypatch.setattr(cli.os, "geteuid", lambda: 1000)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    def run_command(*arguments: str):
+        monkeypatch.setattr(sys, "argv", ["systemd-claude", *arguments])
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main()
+        return exit_info.value.code
+
+    return run_command
+
+
+def declare(name="test", **values) -> Machine:
+    defaults: dict[str, Any] = {"distro": "nixos", "image": "/infra#claude", "owner": "alice"}
+    target = Machine(name=name, **{**defaults, **values})
+    (config.DECLARED_DIR / f"{name}.toml").write_text(target.to_toml())
+    return target
+
+
+def test_create_stores_the_configuration_before_the_root(call, commands, tmp_path):
+    commands.outputs.update(id="alice", nix="/nix/store/system")
+    code = call("create", "test", "--image", "/infra#claude", "--share", str(tmp_path))
+    assert code is None
+    assert commands.lines()[-2:] == [
+        "sudo /bin/systemd-claude hook configure test",
+        "sudo /bin/systemd-claude hook create test /nix/store/system",
+    ]
+    assert f'shares = ["{tmp_path}"]' in commands.inputs[-2]
+
+
+def test_failed_create_drops_the_configuration(call, commands):
+    commands.outputs["id"] = "alice"
+    commands.failing.append("hook create")
+    assert "failed" in call("create", "test", "--image", "/images/garuda")
+    assert commands.lines()[-1] == "sudo /bin/systemd-claude hook unconfigure test"
+
+
+def test_create_refuses_a_shared_uid_range(call, commands, monkeypatch):
+    declare("one")
+    declare("two")
+    monkeypatch.setattr(Machine, "slot", 7)
+    assert "UID range of one" in call("create", "two")
+
+
+def test_run_needs_a_share(call, tmp_path, monkeypatch):
+    declare(shares=["/elsewhere"])
+    monkeypatch.chdir(tmp_path)
+    assert "is not in a share" in call("run", "test")
+
+
+def test_run_passes_arguments_to_claude(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)], claude_args=["--model", "opus"])
+    monkeypatch.chdir(tmp_path)
+    assert call("run", "test", "--resume") == 0
+    assert commands.calls[-1][-5:] == [
+        "claude",
+        "--mcp-config=/etc/systemd-claude/mcp.json",
+        "--model",
+        "opus",
+        "--resume",
+    ]
+
+
+def test_update_refuses_a_running_machine(call):
+    declare()
+    assert "is running" in call("update", "test")
+
+
+def test_update_is_for_nixos(call):
+    declare(distro="garuda")
+    assert "garuda-update" in call("update", "test")
+
+
+def test_remove_asks_first(call, commands, monkeypatch):
+    declare()
+    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    call("remove", "test")
+    assert commands.calls == []
+
+
+def test_remove_stops_the_machine(call, commands):
+    declare()
+    call("remove", "--yes", "test")
+    assert commands.lines()[-2:] == [
+        "sudo /bin/systemd-claude stop test",
+        "sudo /bin/systemd-claude hook remove test",
+    ]
+
+
+def test_list_shows_state(call, commands, capsys):
+    declare()
+    commands.failing.append("is-active")
+    call("list")
+    assert capsys.readouterr().out.split() == ["test", "nixos", "stopped"]
+
+
+def test_desktop_without_socket_fails_with_a_hint(call, monkeypatch, tmp_path):
+    declare(render_node=str(tmp_path))
+    monkeypatch.setattr(cli.time, "sleep", lambda _seconds: None)
+    assert "journalctl --user" in call("desktop", "test")
+
+
+def test_unknown_machine(call):
+    assert "no machine 'missing'" in call("start", "missing")
+
+
+def test_configure_and_unconfigure(call, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", type("Input", (), {"read": lambda _self: "distro = 1\n"})())
+    call("hook", "configure", "test")
+    path = config.CREATED_DIR / "test.toml"
+    assert path.read_text() == "distro = 1\n"
+    call("hook", "unconfigure", "test")
+    assert not path.exists()
+
+
+def test_desktop_needs_a_render_node(call):
+    declare(render_node="none")
+    assert "needs a GPU" in call("desktop", "test")

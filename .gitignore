@@ -1,0 +1,10 @@
+__pycache__/
+.direnv/
+mkosi.output/
+result
+result-*
+.pre-commit-config.yaml
+.venv/
+.coverage
+.ruff_cache/
+.pytest_cache/

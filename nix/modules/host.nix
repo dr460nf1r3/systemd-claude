@@ -1,0 +1,167 @@
+self:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  inherit (lib) mkOption types;
+  inherit (pkgs.stdenv.hostPlatform) system;
+
+  cfg = config.programs.systemd-claude;
+  toml = pkgs.formats.toml { };
+
+  defaultGuest = self.nixosConfigurations."claude-${lib.removeSuffix "-linux" system}";
+
+  listOption =
+    type: description:
+    mkOption {
+      type = types.listOf type;
+      default = [ ];
+      inherit description;
+    };
+
+  machine = types.submodule (
+    { config, ... }:
+    {
+      options = {
+        distro = mkOption {
+          type = types.enum [
+            "nixos"
+            "garuda"
+          ];
+          default = "nixos";
+          description = "Distribution of the machine.";
+        };
+
+        image = mkOption {
+          type = types.str;
+          default = "${(defaultGuest.extendModules {
+            modules = [ { systemd-claude.user = config.guest_user; } ] ++ config.modules;
+          }).config.system.build.toplevel
+          }";
+          defaultText = "the NixOS configuration of this flake, extended with `modules`";
+          example = "/data/Projects/infra#claude";
+          description = ''
+            Store path of a NixOS system, installed when the machine is started.
+            Or `<flake>#<nixosConfiguration>`, a root directory or a tar archive,
+            which need `systemd-claude create <name>`.
+          '';
+        };
+
+        modules = mkOption {
+          type = types.listOf types.deferredModule;
+          default = [ ];
+          description = "NixOS modules added to the default `image`.";
+        };
+
+        owner = mkOption {
+          type = types.str;
+          default = cfg.owner;
+          defaultText = lib.literalExpression "config.programs.systemd-claude.owner";
+          description = "Host user who runs the machine. Shares are written with this user's UID.";
+        };
+
+        guest_user = mkOption {
+          type = types.str;
+          default = "claude";
+          description = "User in the machine, must match `systemd-claude.user` of a custom `image`.";
+        };
+
+        shares = listOption types.str "Host directories, writable in the machine at the same path.";
+
+        share_gids = listOption types.int ''
+          Further host group IDs whose files in the shares are writable.
+          The owner's primary group and the group with the owner's UID always are.
+        '';
+
+        ports = listOption types.port "TCP ports of the host's loopback, forwarded into the machine.";
+
+        allow_domains = listOption types.str ''
+          If not empty, the machine only reaches these domains, their subdomains and `allow_networks`.
+        '';
+
+        block_domains = listOption types.str ''
+          Domains that do not resolve in the machine, including their subdomains.
+        '';
+
+        allow_networks = listOption types.str ''
+          IPv4 addresses and networks that are always reachable, also inside `block_networks`.
+        '';
+
+        block_networks = mkOption {
+          type = types.listOf types.str;
+          default = [
+            "10.0.0.0/8"
+            "100.64.0.0/10"
+            "169.254.0.0/16"
+            "172.16.0.0/12"
+            "192.168.0.0/16"
+          ];
+          description = "IPv4 networks that are not reachable. By default all private networks.";
+        };
+
+        render_node = mkOption {
+          type = types.str;
+          default = "auto";
+          example = "/dev/dri/renderD128";
+          description = "`auto` for the first AMD or Intel GPU, `none`, or a device path. The desktop needs one.";
+        };
+
+        kvm = mkOption {
+          type = types.bool;
+          default = false;
+          description = "Whether the machine can use KVM of the host (`/dev/kvm`), for example for QEMU.";
+        };
+
+        claude_args = listOption types.str "Arguments that `systemd-claude run` always passes to claude.";
+      };
+    }
+  );
+in
+{
+  options.programs.systemd-claude = {
+    enable = lib.mkEnableOption "systemd-claude";
+
+    package = mkOption {
+      type = types.package;
+      default = self.packages.${system}.systemd-claude;
+      defaultText = lib.literalExpression "systemd-claude.packages.\${system}.systemd-claude";
+      description = "systemd-claude package to use.";
+    };
+
+    owner = mkOption {
+      type = types.str;
+      example = "alice";
+      description = "Default `owner` of the machines.";
+    };
+
+    defaultMachine = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Whether to declare the machine `claude`. Adjust it in `machines.claude`.";
+    };
+
+    machines = mkOption {
+      type = types.attrsOf machine;
+      default = { };
+      description = "Machines by name.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    programs.systemd-claude.machines = lib.mkIf cfg.defaultMachine { claude = { }; };
+
+    environment = {
+      systemPackages = [ cfg.package ];
+
+      etc = lib.mapAttrs' (
+        name: value:
+        lib.nameValuePair "systemd-claude/${name}.toml" {
+          source = toml.generate "${name}.toml" (removeAttrs value [ "modules" ]);
+        }
+      ) cfg.machines;
+    };
+  };
+}

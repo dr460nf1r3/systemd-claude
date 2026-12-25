@@ -1,0 +1,235 @@
+self:
+{ pkgs, ... }:
+let
+  foreignHello = pkgs.runCommand "foreign-hello" { nativeBuildInputs = [ pkgs.patchelf ]; } ''
+    install -D ${pkgs.lib.getExe pkgs.hello} $out/bin/foreign-hello
+    patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath $out/bin/foreign-hello
+  '';
+in
+{
+  name = "systemd-claude";
+
+  # Stands for the internet (203.0.113.0/24) and for a host in the LAN
+  nodes.outside =
+    { nodes, ... }:
+    let
+      lan = nodes.outside.networking.primaryIPAddress;
+    in
+    {
+      networking = {
+        firewall.enable = false;
+        interfaces.eth1.ipv4.addresses = [
+          {
+            address = "203.0.113.10";
+            prefixLength = 24;
+          }
+          {
+            address = "203.0.113.11";
+            prefixLength = 24;
+          }
+        ];
+      };
+
+      services.dnsmasq = {
+        enable = true;
+        settings = {
+          no-resolv = true;
+          address = [
+            "/allowed.test/203.0.113.10"
+            "/lan.allowed.test/${lan}"
+            "/other.test/203.0.113.11"
+          ];
+        };
+      };
+
+      systemd.services.web = {
+        wantedBy = [ "multi-user.target" ];
+        script = "cd /etc && exec ${pkgs.python3.interpreter} -m http.server 80";
+      };
+    };
+
+  nodes.host = { lib, nodes, ... }: {
+    imports = [ self.nixosModules.host ];
+
+    virtualisation = {
+      memorySize = 6144;
+      cores = 8;
+      diskSize = 32768;
+    };
+
+    environment.systemPackages = [ pkgs.kdePackages.kwin ];
+    hardware.graphics.enable = true;
+
+    # KWin needs a render device, vgem provides one that renders in software
+    boot.kernelModules = [ "vgem" ];
+    security.sudo.wheelNeedsPassword = false;
+    nix.settings.fsync-metadata = false;
+
+    users.users.alice = {
+      isNormalUser = true;
+      uid = 1000;
+      extraGroups = [ "wheel" ];
+      linger = true;
+    };
+
+    systemd.tmpfiles.rules = [
+      "d /srv/share 0755 alice users -"
+      "f /srv/share/existing 0644 alice users - old"
+      "f /srv/share/foreign 0600 root root - secret"
+    ];
+
+    systemd.services.loopback = {
+      wantedBy = [ "multi-user.target" ];
+      script = "cd /etc && exec ${pkgs.python3.interpreter} -m http.server --bind 127.0.0.1 8123";
+    };
+
+    # Host service on all addresses, which the machine must not reach
+    systemd.services.exposed = {
+      wantedBy = [ "multi-user.target" ];
+      script = "cd /etc && exec ${pkgs.python3.interpreter} -m http.server 8124";
+    };
+
+    networking = {
+      firewall.allowedTCPPorts = [ 8124 ];
+      useDHCP = lib.mkForce false;
+      nameservers = [ nodes.outside.networking.primaryIPAddress ];
+      interfaces.eth1.ipv4.routes = [
+        {
+          address = "203.0.113.0";
+          prefixLength = 24;
+          via = nodes.outside.networking.primaryIPAddress;
+        }
+      ];
+    };
+
+    programs.systemd-claude = {
+      enable = true;
+      owner = "alice";
+      defaultMachine = false;
+
+      machines.test = {
+        modules = [
+          {
+            environment = {
+              etc.marker.text = "extended";
+              systemPackages = [ foreignHello ];
+            };
+          }
+        ];
+        shares = [ "/srv/share" ];
+        ports = [ 8123 ];
+        allow_domains = [ "allowed.test" ];
+        block_domains = [ "blocked.allowed.test" ];
+        render_node = "/dev/dri/renderD128";
+        kvm = true;
+      };
+    };
+  };
+
+  testScript = ''
+    import shlex
+
+    def alice(command):
+        environment = "XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-host"
+        return f"su - alice -c {shlex.quote(f'export {environment}; cd /srv/share; {command}')}"
+
+    def guest(command):
+        return alice(f"systemd-claude shell test bash -c {shlex.quote(command)}")
+
+    def print_logs():
+        print(host.execute("journalctl --machine=test --boot --no-pager _UID=1000 | tail -150")[1])
+        print(host.execute("journalctl --boot --no-pager _UID=1000 | grep -v pam_unix | tail -40")[1])
+        print(host.execute("coredumpctl info --no-pager kwin_wayland; coredumpctl --machine=test info --no-pager")[1])
+
+    start_all()
+    outside.wait_for_unit("dnsmasq.service")
+    outside.wait_for_open_port(80)
+    host.wait_for_unit("multi-user.target")
+    host.wait_for_unit("user@1000.service")
+
+    with subtest("nested compositor on the host"):
+        host.succeed(alice("systemd-run --user --unit=host-kwin -E LIBGL_ALWAYS_SOFTWARE=1 "
+            "kwin_wayland --virtual --no-lockscreen --socket wayland-host"))
+        host.wait_for_file("/run/user/1000/wayland-host")
+
+    with subtest("the first start installs the declared system"):
+        host.succeed(alice("systemd-claude start test"))
+        host.wait_until_succeeds("systemctl -M claude@test --user is-active default.target")
+
+    with subtest("modules extend the default guest"):
+        host.succeed(guest("grep extended /etc/marker"))
+
+    with subtest("shares"):
+        host.succeed(guest("echo new >> existing && echo created > created"))
+        assert host.succeed("stat -c %u:%g /srv/share/created").strip() == "1000:100"
+        host.fail(guest("sudo cat foreign"))
+        host.fail(guest("sudo chown root created"))
+
+    with subtest("network"):
+        host.succeed(guest("curl --fail --max-time 5 http://127.0.0.1:8123/hostname"))
+        host.fail(guest("curl --fail --max-time 5 http://$(ip route show default | cut -d' ' -f3):8124/"))
+
+    with subtest("network filter"):
+        def fetch(address):
+            return guest(f"curl --fail --max-time 5 http://{address}/hostname")
+
+        host.succeed(fetch("allowed.test"))
+        host.succeed(fetch("www.allowed.test"))
+        for refused in ("other.test", "203.0.113.11", "blocked.allowed.test", "lan.allowed.test"):
+            host.fail(fetch(refused))
+        # Same address as allowed.test, which runs an unfiltered name server
+        host.fail(guest("timeout 5 bash -c 'echo > /dev/tcp/203.0.113.10/53'"))
+        host.succeed("curl --fail --max-time 5 http://203.0.113.11/hostname")
+
+    with subtest("prebuilt binaries run"):
+        host.succeed(guest("foreign-hello"))
+
+    with subtest("KVM"):
+        host.succeed(guest("test -r /dev/kvm -a -w /dev/kvm"))
+
+    with subtest("own Nix store"):
+        host.succeed(guest("nix-store --add created"))
+
+    with subtest("tools"):
+        host.succeed(guest("claude --version"))
+        host.succeed(guest("command -v kwin-mcp"))
+
+    with subtest("Plasma runs in a window on the host"):
+        host.succeed(alice("systemd-claude desktop test"))
+        try:
+            host.wait_until_succeeds(guest("pgrep -f '[p]lasmashell' && test -S $XDG_RUNTIME_DIR/wayland-1"), timeout=120)
+        except Exception:
+            print_logs()
+            raise
+        host.sleep(10)
+        host.succeed(guest("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation >/dev/null"))
+        windows = host.succeed(alice("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation"))
+        print(windows)
+
+    with subtest("kwin-mcp drives the desktop"):
+        steps = [
+            "session_connect",
+            "app_launch command=konsole",
+            "keyboard_type text='touch /srv/share/typed'",
+            "keyboard_press keys=Return",
+            "screen_capture",
+        ]
+        script = "; ".join(f"echo {shlex.quote(step)}; sleep 8" for step in steps)
+        output = host.succeed(guest(f"{{ {script}; }} | kwin-mcp-cli 2>&1"))
+        print(output)
+        if ".png" not in output:
+            print_logs()
+            raise Exception("no screenshot")
+        host.succeed("test -e /srv/share/typed")
+
+    with subtest("stop cleans up"):
+        host.succeed(alice("systemd-claude stop test"))
+        host.fail("mountpoint -q /run/systemd-claude/test/shares/0")
+        host.fail("iptables -S | grep ve-test")
+        host.succeed(alice("systemd-claude start test"))
+        host.fail("test -e /var/lib/machines/test/nix/var/nix/profiles/system-2-link")
+        host.succeed(alice("systemd-claude remove --yes test"))
+        host.fail("test -e /var/lib/machines/test")
+        host.succeed("test -e /srv/share/created")
+  '';
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Plasma desktop in a window on the host
+ConditionPathExists=/run/systemd-claude/wayland-0
+
+[Service]
+Environment=WAYLAND_DISPLAY=/run/systemd-claude/wayland-0
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_CURRENT_DESKTOP=KDE
+Environment=KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+ExecStart=/usr/bin/bash -lc "exec startplasma-wayland"
+ExecStopPost=-/usr/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service
