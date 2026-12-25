@@ -132,6 +132,7 @@ in
       ];
     };
 
+    programs.fish.enable = true;
     programs.systemd-claude = {
       enable = true;
       owner = "alice";
@@ -195,6 +196,11 @@ in
         host.succeed(alice("systemd-run --user --unit=host-kwin -E LIBGL_ALWAYS_SOFTWARE=1 "
             "kwin_wayland --virtual --no-lockscreen --socket wayland-host"))
         host.wait_for_file("/run/user/1000/wayland-host")
+
+    with subtest("completion"):
+        host.succeed("test -e /run/current-system/sw/share/fish/vendor_completions.d/systemd-claude.fish")
+        assert "clipboard" in host.succeed(alice("fish -c 'complete --do-complete \"systemd-claude cli\"'"))
+        host.succeed(alice("systemd-claude complete start t | grep '^test'"))
 
     with subtest("doctor"):
         output = host.succeed(alice("systemd-claude doctor"))

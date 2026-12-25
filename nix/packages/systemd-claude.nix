@@ -1,5 +1,6 @@
 {
   lib,
+  installShellFiles,
   python3Packages,
   btrfs-progs,
   wl-clipboard,
@@ -29,6 +30,8 @@ python3Packages.buildPythonApplication {
 
   build-system = [ python3Packages.uv-build ];
 
+  nativeBuildInputs = [ installShellFiles ];
+
   # systemd, sudo and nix come from the host, because they must match its running daemons
   makeWrapperArgs = [
     "--prefix"
@@ -46,6 +49,10 @@ python3Packages.buildPythonApplication {
       util-linux
     ])
   ];
+
+  postInstall = ''
+    installShellCompletion --cmd systemd-claude src/systemd_claude/data/completion.{bash,fish,zsh}
+  '';
 
   nativeCheckInputs = with python3Packages; [
     pytest-cov-stub

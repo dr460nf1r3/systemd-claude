@@ -48,4 +48,12 @@ where `<checkout>` is the directory of the repository.
 
 The systemd units of a machine run the program as root. It has to be in a directory that only root can write to, otherwise any program of your user could replace it.
 
+To complete commands, options and machine names in fish, save the script that `systemd-claude completion fish` prints:
+
+```console
+$ systemd-claude completion fish > ~/.config/fish/completions/systemd-claude.fish
+```
+
+For Bash, load the output of `systemd-claude completion bash` in `~/.bashrc`. For Zsh, save the output of `systemd-claude completion zsh` as `_systemd-claude` in a directory of `$fpath`. The NixOS module installs the completions for all three shells.
+
 No configuration of the host is required. The units, the firewall rules and the name server of a machine are created when it starts, and are removed when it stops.

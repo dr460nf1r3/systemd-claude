@@ -178,6 +178,7 @@ To discard the changes of a machine on every stop, set `ephemeral` to `true` in 
 | `systemd-claude prompt <name>`                  | shows the addition to the system prompt                                             |
 | `systemd-claude remove <name>`                  | deletes a machine, its snapshots and the login of Claude Code, and keeps the shares |
 | `systemd-claude list`                           | lists the machines                                                                  |
+| `systemd-claude completion <shell>`             | prints the completion script for `bash`, `fish` or `zsh`                            |
 | `systemd-claude doctor`                         | checks whether the host can run machines                                            |
 
 `machinectl` and `journalctl --machine=<name>` work as with any other nspawn machine.

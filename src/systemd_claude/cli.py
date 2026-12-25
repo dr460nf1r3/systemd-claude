@@ -12,7 +12,19 @@ from pathlib import Path
 from tempfile import TemporaryFile
 from typing import BinaryIO
 
-from . import config, desktop, doctor, machine, network, notify, rootfs, snapshots, status, wayland
+from . import (
+    completion,
+    config,
+    desktop,
+    doctor,
+    machine,
+    network,
+    notify,
+    rootfs,
+    snapshots,
+    status,
+    wayland,
+)
 from .config import DISTRO_NAMES, Error, Machine
 from .distros import get_distro
 from .prompt import render_prompt
@@ -583,6 +595,19 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
 
+def add_run_options(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--wrapper",
+        metavar="SCRIPT",
+        help='Bash script that runs in the machine and starts Claude Code with "$@"',
+    )
+    sub.add_argument(
+        "arguments",
+        nargs=argparse.REMAINDER,
+        help="arguments of claude, or --ephemeral first to run it in a temporary copy",
+    )
+
+
 def add_snapshot_commands(command: Callable[..., argparse.ArgumentParser]) -> None:
     sub = command("snapshot", snapshot, "take a snapshot of a stopped machine")
     sub.add_argument("label", nargs="?", help="default: the date and time")
@@ -633,17 +658,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = command("remove", remove, "delete a machine")
     sub.add_argument("--yes", action="store_true", help="do not ask")
 
-    sub = command("run", run_claude, "run Claude Code in the current directory")
-    sub.add_argument(
-        "--wrapper",
-        metavar="SCRIPT",
-        help='Bash script that runs in the machine and starts Claude Code with "$@"',
-    )
-    sub.add_argument(
-        "arguments",
-        nargs=argparse.REMAINDER,
-        help="arguments of claude, or --ephemeral first to run it in a temporary copy",
-    )
+    add_run_options(command("run", run_claude, "run Claude Code in the current directory"))
     sub = command("jobs", manage_jobs, "list background jobs, or work with one of them")
     sub.add_argument("action", nargs="?", choices=("attach", "logs", "stop", "rm"))
     sub.add_argument("job", nargs="?", help="ID of the job")
@@ -655,6 +670,10 @@ def build_parser() -> argparse.ArgumentParser:
     description = "check whether this host can run machines"
     sub = commands.add_parser("doctor", help=description, description=description)
     sub.set_defaults(function=check_host)
+    description = "print the completion script for a shell"
+    sub = commands.add_parser("completion", help=description, description=description)
+    sub.add_argument("shell", choices=completion.SHELLS)
+    sub.set_defaults(function=completion.print_script)
 
     sub = commands.add_parser("hook")
     sub.add_argument("action", choices=HOOKS)
@@ -665,7 +684,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    # argparse would take the options among the words as its own
+    if sys.argv[1:2] == ["complete"]:
+        completion.print_candidates(parser, sys.argv[2:])
+        return
+    args = parser.parse_args()
     try:
         sys.exit(args.function(args))
     except Error as error:
