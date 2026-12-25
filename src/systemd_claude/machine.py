@@ -19,6 +19,10 @@ RENDER_DRIVERS = ("amdgpu", "i915", "xe")
 KVM = Path("/dev/kvm")
 
 
+# Docker may only mount sysfs if a complete one is visible, and nspawn hides parts of /sys
+GUEST_SYSFS = "/run/systemd-claude-sysfs"
+
+
 def is_running(machine: Machine) -> bool:
     return is_successful("systemctl", "is-active", "--quiet", machine.unit)
 
@@ -80,6 +84,7 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         "PrivateUsersOwnership=map",
         f"Bind={machine.exchange}:/run/systemd-claude",
         f"BindReadOnly={runtime}/host0.network:/run/systemd/network/10-systemd-claude.network",
+        f"BindReadOnly={runtime}/sysfs:{GUEST_SYSFS}",
     ]
     lines += [f"Bind={runtime}/shares/{i}:{path}" for i, path in enumerate(machine.shares)]
     for port in machine.ports:
@@ -197,6 +202,10 @@ def stop(machine: Machine) -> None:
 def prepare(machine: Machine) -> None:
     cleanup(machine)
     (machine.runtime / "host0.network").write_text(network.render_guest_network(machine))
+    sysfs = machine.runtime / "sysfs"
+    sysfs.mkdir(exist_ok=True)
+    # An empty network namespace, so that it does not list the interfaces of the host
+    run("unshare", "--net", "mount", "--types", "sysfs", "sysfs", sysfs)
     for index, share in enumerate(machine.shares):
         target = machine.runtime / "shares" / str(index)
         target.mkdir(parents=True, exist_ok=True)
@@ -206,7 +215,7 @@ def prepare(machine: Machine) -> None:
 
 def cleanup(machine: Machine) -> None:
     network.remove_rules(machine)
-    for index in range(len(machine.shares)):
-        target = machine.runtime / "shares" / str(index)
+    targets = [machine.runtime / "shares" / str(index) for index in range(len(machine.shares))]
+    for target in (*targets, machine.runtime / "sysfs"):
         while os.path.ismount(target):
             run("umount", target)

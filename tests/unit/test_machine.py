@@ -119,3 +119,4 @@ def test_prepare_mounts_shares_with_idmap(units, owner, commands):
     assert mount[3].startswith("X-mount.idmap=u:1000:")
     assert mount[4:] == ["/data/Projects", str(test.runtime / "shares/0")]
     assert "Gateway=" in (test.runtime / "host0.network").read_text()
+    assert f"unshare --net mount --types sysfs sysfs {test.runtime}/sysfs" in commands.lines()

@@ -5,6 +5,16 @@ let
     install -D ${pkgs.lib.getExe pkgs.hello} $out/bin/foreign-hello
     patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath $out/bin/foreign-hello
   '';
+
+  image = pkgs.dockerTools.buildImage {
+    name = "test";
+    tag = "latest";
+    copyToRoot = pkgs.pkgsStatic.busybox;
+    config.Cmd = [
+      "/bin/ls"
+      "/sys/class/net"
+    ];
+  };
 in
 {
   name = "systemd-claude";
@@ -111,9 +121,13 @@ in
         modules = [
           {
             environment = {
-              etc.marker.text = "extended";
+              etc = {
+                marker.text = "extended";
+                "image.tar.gz".source = image;
+              };
               systemPackages = [ foreignHello ];
             };
+            virtualisation.docker.enable = true;
           }
         ];
         shares = [ "/srv/share" ];
@@ -187,6 +201,10 @@ in
     with subtest("KVM"):
         host.succeed(guest("test -r /dev/kvm -a -w /dev/kvm"))
 
+    with subtest("Docker"):
+        host.succeed(guest("sudo docker load --input /etc/image.tar.gz"))
+        assert "eth0" in host.succeed(guest("sudo docker run --rm test"))
+
     with subtest("own Nix store"):
         host.succeed(guest("nix-store --add created"))
 
@@ -220,6 +238,7 @@ in
         if ".png" not in output:
             print_logs()
             raise Exception("no screenshot")
+        assert "org.a11y.Status unavailable" not in output
         host.succeed("test -e /srv/share/typed")
 
     with subtest("stop cleans up"):
