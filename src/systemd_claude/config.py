@@ -46,6 +46,7 @@ class Machine:
     owner: str
     guest_user: str = "claude"
     shares: list[str] = field(default_factory=list)
+    read_only_shares: list[str] = field(default_factory=list)
     share_gids: list[int] = field(default_factory=list)
     ports: list[int] = field(default_factory=list)
     allow_domains: list[str] = field(default_factory=list)
@@ -62,7 +63,9 @@ class Machine:
             raise Error(f"machine name {self.name!r} must match {NAME_PATTERN.pattern}")
         if self.distro not in DISTRO_NAMES:
             raise Error(f"distro must be {' or '.join(DISTRO_NAMES)}, not {self.distro!r}")
-        for share in self.shares:
+        if both := set(self.shares) & set(self.read_only_shares):
+            raise Error(f"{', '.join(sorted(both))}: in shares and read_only_shares")
+        for share in self.all_shares:
             if not share.startswith("/") or re.search(r"[\s:\\%]", share):
                 raise Error(f"share {share!r} must be an absolute path without spaces, : \\ or %")
         for domain in (*self.allow_domains, *self.block_domains):
@@ -73,6 +76,10 @@ class Machine:
                 IPv4Network(network)
             except ValueError as error:
                 raise Error(f"network {network!r}: {error}") from error
+
+    @property
+    def all_shares(self) -> list[str]:
+        return [*self.shares, *self.read_only_shares]
 
     @property
     def slot(self) -> int:
@@ -129,6 +136,7 @@ class Machine:
             "owner": self.owner,
             "guest_user": self.guest_user,
             "shares": self.shares,
+            "read_only_shares": self.read_only_shares,
             "share_gids": self.share_gids,
             "ports": self.ports,
             "allow_domains": self.allow_domains,

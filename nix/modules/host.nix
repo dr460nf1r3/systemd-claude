@@ -71,6 +71,10 @@ let
 
         shares = listOption types.str "Host directories, writable in the machine at the same path.";
 
+        read_only_shares = listOption types.str ''
+          Host directories, readable in the machine at the same path, but not writable.
+        '';
+
         share_gids = listOption types.int ''
           Further host group IDs whose files in the shares are writable.
           The owner's primary group and the group with the owner's UID always are.

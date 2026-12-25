@@ -131,3 +131,15 @@ def test_start_reports_a_machine_that_does_not_boot(units, owner, commands, monk
     (test.root / "etc").mkdir(parents=True)
     with pytest.raises(Error, match="did not boot"):
         machine.start(test, "/bin/systemd-claude")
+
+
+def test_read_only_shares_are_bound_read_only(host):
+    target = make_machine(shares=["/data"], read_only_shares=["/docs"])
+    lines = machine.render_nspawn_config(target, []).splitlines()
+    assert f"Bind={target.runtime}/shares/0:/data" in lines
+    assert f"BindReadOnly={target.runtime}/shares/1:/docs" in lines
+
+
+def test_a_share_is_either_writable_or_read_only():
+    with pytest.raises(Error, match="read_only_shares"):
+        make_machine(shares=["/data"], read_only_shares=["/data"])

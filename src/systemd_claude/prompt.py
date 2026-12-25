@@ -20,11 +20,15 @@ def render_prompt(machine: Machine) -> str:
 
 
 def _describe_shares(machine: Machine) -> str:
-    if not machine.shares:
+    if not machine.all_shares:
         return "No directory is shared with the host."
+    text = "Shared with the host at the same paths. "
+    if machine.shares:
+        text += f"Writable: {', '.join(machine.shares)}. "
+    if machine.read_only_shares:
+        text += f"Read-only: {', '.join(machine.read_only_shares)}. "
     return (
-        f"Shared with the host, at the same paths and writable: {', '.join(machine.shares)}. "
-        "Everything else exists only in the machine. Files in the shares that belong to "
+        f"{text}Everything else exists only in the machine. Files in the shares that belong to "
         "other users of the host are read-only, also with sudo."
     )
 

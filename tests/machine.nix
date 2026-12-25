@@ -90,6 +90,8 @@ in
 
     systemd.tmpfiles.rules = [
       "d /srv/share 0755 alice users -"
+      "d /srv/docs 0755 alice users -"
+      "f /srv/docs/page 0644 alice users - text"
       "f /srv/share/existing 0644 alice users - old"
       "f /srv/share/foreign 0600 root root - secret"
     ];
@@ -137,6 +139,7 @@ in
           }
         ];
         shares = [ "/srv/share" ];
+        read_only_shares = [ "/srv/docs" ];
         ports = [ 8123 ];
         allow_domains = [ "allowed.test" ];
         block_domains = [ "blocked.allowed.test" ];
@@ -184,6 +187,9 @@ in
         assert host.succeed("stat -c %u:%g /srv/share/created").strip() == "1000:100"
         host.fail(guest("sudo cat foreign"))
         host.fail(guest("sudo chown root created"))
+        host.succeed(guest("grep text /srv/docs/page"))
+        host.fail(guest("echo new > /srv/docs/page"))
+        host.fail(guest("sudo mount -o remount,bind,rw /srv/docs"))
 
     with subtest("network"):
         host.succeed(guest("curl --fail --max-time 5 http://127.0.0.1:8123/hostname"))

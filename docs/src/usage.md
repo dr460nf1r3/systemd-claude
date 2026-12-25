@@ -55,6 +55,8 @@ If a program leaves processes behind that ignore `SIGTERM`, they are killed afte
 
 Shares have the same path in the machine as on the host. New files belong to the `owner` of the machine on the host. Everything outside of the shares stays in the machine.
 
+Directories in `read_only_shares` can be read, but not changed. Root in the machine cannot change them either. Use them for reference code and documentation. A read-only directory can be inside of a writable share.
+
 ## Docker
 
 Docker works in the machine. On NixOS, enable `virtualisation.docker.enable` in its configuration. Containers with `--privileged` are untested.

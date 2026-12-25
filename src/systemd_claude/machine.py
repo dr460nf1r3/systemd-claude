@@ -85,7 +85,9 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         f"BindReadOnly={runtime}/host0.network:/run/systemd/network/10-systemd-claude.network",
         f"BindReadOnly={runtime}/sysfs:{GUEST_SYSFS}",
     ]
-    lines += [f"Bind={runtime}/shares/{i}:{path}" for i, path in enumerate(machine.shares)]
+    for index, path in enumerate(machine.all_shares):
+        key = "BindReadOnly" if path in machine.read_only_shares else "Bind"
+        lines.append(f"{key}={runtime}/shares/{index}:{path}")
     for port in machine.ports:
         for suffix in ("socket", "service"):
             unit = f"systemd-claude-port-{port}.{suffix}"
@@ -164,7 +166,7 @@ def start(machine: Machine, program: str) -> None:
     rootfs.sync_declared(machine)
     if not (machine.root / "etc").is_dir():
         raise Error(f"{machine.name} has no root file system, run: systemd-claude create")
-    for share in machine.shares:
+    for share in machine.all_shares:
         if not Path(share).is_dir():
             raise Error(f"share {share} is not a directory")
 
@@ -219,7 +221,7 @@ def prepare(machine: Machine) -> None:
     sysfs.mkdir(exist_ok=True)
     # An empty network namespace, so that it does not list the interfaces of the host
     run("unshare", "--net", "mount", "--types", "sysfs", "sysfs", sysfs)
-    for index, share in enumerate(machine.shares):
+    for index, share in enumerate(machine.all_shares):
         target = machine.runtime / "shares" / str(index)
         target.mkdir(parents=True, exist_ok=True)
         options = f"X-mount.idmap={build_idmap(machine)}"
@@ -228,7 +230,7 @@ def prepare(machine: Machine) -> None:
 
 def cleanup(machine: Machine) -> None:
     network.remove_rules(machine)
-    targets = [machine.runtime / "shares" / str(index) for index in range(len(machine.shares))]
+    targets = [machine.runtime / "shares" / str(index) for index in range(len(machine.all_shares))]
     for target in (*targets, machine.runtime / "sysfs"):
         while os.path.ismount(target):
             run("umount", target)

@@ -79,6 +79,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         owner=capture_output("id", "--user", "--name"),
         guest_user=args.guest_user,
         shares=[str(Path(share).resolve()) for share in args.share],
+        read_only_shares=[str(Path(share).resolve()) for share in args.share_read_only],
         ports=args.port,
         render_node=args.render_node,
         kvm=args.kvm,
@@ -193,7 +194,7 @@ def desktop(args: argparse.Namespace) -> None:
 
 def find_shared_directory(target: Machine) -> Path:
     directory = Path.cwd().resolve()
-    if not any(directory.is_relative_to(share) for share in target.shares):
+    if not any(directory.is_relative_to(share) for share in target.all_shares):
         raise Error(f"{directory} is not in a share of {target.name}")
     return directory
 
@@ -245,7 +246,7 @@ def print_prompt(args: argparse.Namespace) -> None:
 def list_machines(_args: argparse.Namespace) -> None:
     for target in config.load_machines():
         state = "running" if machine.is_running(target) else "stopped"
-        print(f"{target.name:12} {target.distro:7} {state:8} {' '.join(target.shares)}")
+        print(f"{target.name:12} {target.distro:7} {state:8} {' '.join(target.all_shares)}")
 
 
 def load_built(args: argparse.Namespace) -> Machine:
@@ -310,6 +311,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub.add_argument("--distro", choices=DISTRO_NAMES, help="default: guessed from --image")
     sub.add_argument("--share", action="append", default=[], help="writable directory, repeatable")
+    sub.add_argument(
+        "--share-read-only",
+        action="append",
+        default=[],
+        help="directory that the machine cannot change, repeatable",
+    )
     sub.add_argument(
         "--port", action="append", default=[], type=int, help="host loopback TCP port, repeatable"
     )
