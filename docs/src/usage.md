@@ -127,6 +127,7 @@ To discard the changes of a machine on every stop, set `ephemeral` to `true` in 
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
 | `systemd-claude start <name>`                   | starts a machine and waits until it has booted                                      |
 | `systemd-claude status <name>`                  | shows the state of a machine                                                        |
+| `systemd-claude blocked <name>`                 | lists domains that the filter refused                                               |
 | `systemd-claude logs <name> [options]`          | shows the journal of a machine                                                      |
 | `systemd-claude stop <name>`                    | stops a machine                                                                     |
 | `systemd-claude update <name>`                  | takes a snapshot of a stopped machine and updates it                                |

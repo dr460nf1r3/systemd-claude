@@ -1,9 +1,13 @@
+import re
 import shutil
 from pathlib import Path
 
 from .config import Error, Machine
 from .run import is_successful, run
 
+# Log lines of dnsmasq with --log-queries=extra, which numbers the queries
+QUERY_PATTERN = re.compile(r": (?P<number>\d+) \S+ query\[\w+\] (?P<domain>\S+) from ")
+REFUSAL_PATTERN = re.compile(r": (?P<number>\d+) \S+ config \S+ is (REFUSED|NXDOMAIN)")
 RESOLV_CONF = Path("/etc/resolv.conf")
 
 Rule = tuple[str, ...]
@@ -111,6 +115,8 @@ def render_dns_unit(machine: Machine) -> str:
         "--bind-interfaces",
         f"--listen-address={machine.host_address.ip}",
     ]
+    if machine.block_domains or machine.allow_domains:
+        options += ["--log-queries=extra", "--log-facility=-"]
     if machine.block_domains:
         options.append(f"--address=/{'/'.join(machine.block_domains)}/")
     if machine.allow_domains:
@@ -122,6 +128,20 @@ def render_dns_unit(machine: Machine) -> str:
         options.append(f"--ipset=/{domains}/{_get_ipset(machine)}")
     lines = " \\\n  ".join([dnsmasq, *options])
     return f"[Unit]\nDescription=Name server of {machine.name}\n\n[Service]\nExecStart={lines}\n"
+
+
+def find_blocked_domains(journal: str) -> dict[str, tuple[int, str]]:
+    """Number and time of the last refused query for each domain."""
+    queries: dict[str, str] = {}
+    blocked: dict[str, tuple[int, str]] = {}
+    for line in journal.splitlines():
+        if match := QUERY_PATTERN.search(line):
+            queries[match["number"]] = match["domain"]
+        elif (match := REFUSAL_PATTERN.search(line)) and match["number"] in queries:
+            domain = queries.pop(match["number"])
+            count, _ = blocked.get(domain, (0, ""))
+            blocked[domain] = (count + 1, line.split()[0])
+    return blocked
 
 
 def render_guest_network(machine: Machine) -> str:

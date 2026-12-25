@@ -358,6 +358,23 @@ def show_logs(args: argparse.Namespace) -> int:
     return run("sudo", "journalctl", source, *args.arguments, check=False).returncode
 
 
+def show_blocked(args: argparse.Namespace) -> None:
+    require_user()
+    target = config.load_machine(args.name)
+    if not (target.allow_domains or target.block_domains):
+        raise Error(f"{target.name} has neither allow_domains nor block_domains, nothing is logged")
+    journal = capture_output(
+        "sudo",
+        "journalctl",
+        "--boot",
+        "--output=short-iso",
+        f"--unit={network.get_dns_unit(target)}",
+    )
+    blocked = network.find_blocked_domains(journal)
+    for domain, (count, time_of_last) in sorted(blocked.items(), key=lambda item: -item[1][0]):
+        print(f"{count:6} {time_of_last} {domain}")
+
+
 def copy_root(args: argparse.Namespace) -> None:
     target = config.load_machine(args.name)
     if target.root.exists():
@@ -505,6 +522,8 @@ def build_parser() -> argparse.ArgumentParser:
     command("status", show_status, "show the state of a machine and what runs in it")
     sub = command("logs", show_logs, "show the journal of a machine")
     sub.add_argument("arguments", nargs=argparse.REMAINDER, help="options of journalctl")
+
+    command("blocked", show_blocked, "list the domains that a machine was not allowed to reach")
 
     sub = command("remove", remove, "delete a machine")
     sub.add_argument("--yes", action="store_true", help="do not ask")

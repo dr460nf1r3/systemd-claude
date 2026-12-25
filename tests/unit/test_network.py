@@ -95,3 +95,27 @@ def test_guest_uses_the_name_server_on_the_host(resolv_conf):
     assert f"Address={target.guest_address}\n" in text
     assert f"DNS={target.host_address.ip}\n" in text
     assert "Domains=example.ts.net lan\n" in text
+
+
+JOURNAL = """\
+2026-12-25T13:00:00+01:00 host dnsmasq[12]: 1 10.91.0.2/39388 query[A] other.example from 10.91.0.2
+2026-12-25T13:00:00+01:00 host dnsmasq[12]: 1 10.91.0.2/39388 config error is REFUSED (EDE: not ready)
+2026-12-25T13:00:01+01:00 host dnsmasq[12]: 2 10.91.0.2/39389 query[AAAA] other.example from 10.91.0.2
+2026-12-25T13:00:01+01:00 host dnsmasq[12]: 2 10.91.0.2/39389 config error is REFUSED (EDE: not ready)
+2026-12-25T13:00:02+01:00 host dnsmasq[12]: 3 10.91.0.2/59372 query[A] bad.test from 10.91.0.2
+2026-12-25T13:00:02+01:00 host dnsmasq[12]: 3 10.91.0.2/59372 config bad.test is NXDOMAIN
+2026-12-25T13:00:03+01:00 host dnsmasq[12]: 4 10.91.0.2/46201 query[A] ok.test from 10.91.0.2
+2026-12-25T13:00:03+01:00 host dnsmasq[12]: 4 10.91.0.2/46201 forwarded ok.test to 127.0.0.53
+"""  # noqa: E501
+
+
+def test_blocked_domains_are_counted():
+    assert network.find_blocked_domains(JOURNAL) == {
+        "other.example": (2, "2026-12-25T13:00:01+01:00"),
+        "bad.test": (1, "2026-12-25T13:00:02+01:00"),
+    }
+
+
+def test_queries_are_only_logged_with_a_filter(resolv_conf):
+    assert "--log-queries" not in network.render_dns_unit(make_machine())
+    assert "--log-queries" in network.render_dns_unit(make_machine(block_domains=["bad.test"]))

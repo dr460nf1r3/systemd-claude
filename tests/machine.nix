@@ -230,6 +230,9 @@ in
         host.succeed(fetch("www.allowed.test"))
         for refused in ("other.test", "203.0.113.11", "blocked.allowed.test", "lan.allowed.test"):
             host.fail(fetch(refused))
+        blocked = host.succeed(alice("systemd-claude blocked test"))
+        assert "other.test" in blocked and "blocked.allowed.test" in blocked, blocked
+        assert "www.allowed.test" not in blocked, blocked
         # Same address as allowed.test, which runs an unfiltered name server
         host.fail(guest("timeout 5 bash -c 'echo > /dev/tcp/203.0.113.10/53'"))
         host.succeed("curl --fail --max-time 5 http://203.0.113.11/hostname")
