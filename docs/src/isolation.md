@@ -9,7 +9,7 @@ A machine keeps Claude Code away from your home directory, your credentials and 
 
 - Files outside of the shares
 - Files in the shares that belong to other users, for writing
-- Services on the host, except for `ports`
+- Services on the host, except for [forwarded ports](./host-services.md)
 - Private networks, unless they are in `allow_networks`
 - Privileged Wayland protocols, if the compositor refuses them to sandboxed clients
 

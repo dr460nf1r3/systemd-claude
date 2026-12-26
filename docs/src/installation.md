@@ -19,6 +19,8 @@ Add the flake as an input:
 }
 ```
 
+To stay on a release instead of the latest commit, add its tag to the URL, for example `github:dr460nf1r3/systemd-claude/v1.0.0`.
+
 Then import the host module and enable it:
 
 ```nix

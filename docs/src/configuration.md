@@ -8,36 +8,36 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 
 ## Keys
 
-| Key                | Default          | Content                                                                      |
-| ------------------ | ---------------- | ---------------------------------------------------------------------------- |
-| `distro`           |                  | `nixos` or `garuda`                                                          |
-| `image`            |                  | `<flake>#<configuration>`, a root directory or a tar archive                 |
-| `owner`            |                  | host user the shares are written as                                          |
-| `guest_user`       | `"claude"`       | user in the machine                                                          |
-| `shares`           | `[]`             | host directories, writable in the machine at the same path                   |
-| `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                   |
-| `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                    |
-| `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                  |
-| `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                |
-| `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, forwarded into the machine              |
-| `allow_domains`    | `[]`             | if not empty, only these domains are reachable                               |
-| `block_domains`    | `[]`             | domains that do not resolve                                                  |
-| `allow_networks`   | `[]`             | IPv4 networks that are always reachable                                      |
-| `block_networks`   | private networks | IPv4 networks that are not reachable                                         |
-| `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`    |
-| `window_size`      | `"1600x900"`     | width and height of the desktop                                              |
-| `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                        |
-| `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests       |
-| `ephemeral`        | `false`          | whether all changes are lost when the machine stops                          |
-| `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                 |
-| `cpus`             | `0`              | limit of CPU time in cores                                                   |
-| `tasks`            | `0`              | limit of processes and threads                                               |
-| `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                   |
-| `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code             |
-| `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                |
-| `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                            |
-| `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                |
-| `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt) |
+| Key                | Default          | Content                                                                               |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------------- |
+| `distro`           |                  | `nixos` or `garuda`                                                                   |
+| `image`            |                  | `<flake>#<configuration>`, a root directory or a tar archive                          |
+| `owner`            |                  | host user the shares are written as                                                   |
+| `guest_user`       | `"claude"`       | user in the machine                                                                   |
+| `shares`           | `[]`             | host directories, writable in the machine at the same path                            |
+| `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                            |
+| `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                             |
+| `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                           |
+| `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                         |
+| `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, [forwarded](./host-services.md) into the machine |
+| `allow_domains`    | `[]`             | if not empty, only these domains are reachable                                        |
+| `block_domains`    | `[]`             | domains that do not resolve                                                           |
+| `allow_networks`   | `[]`             | IPv4 networks that are always reachable                                               |
+| `block_networks`   | private networks | IPv4 networks that are not reachable                                                  |
+| `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`             |
+| `window_size`      | `"1600x900"`     | width and height of the desktop                                                       |
+| `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                                 |
+| `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests                |
+| `ephemeral`        | `false`          | whether all changes are lost when the machine stops                                   |
+| `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                          |
+| `cpus`             | `0`              | limit of CPU time in cores                                                            |
+| `tasks`            | `0`              | limit of processes and threads                                                        |
+| `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                            |
+| `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code                      |
+| `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                         |
+| `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                                     |
+| `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                         |
+| `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt)          |
 
 `distro`, `image` and `owner` are required. The paths in `shares` and `read_only_shares` must be absolute and cannot contain spaces, `:`, `\` or `%`.
 
@@ -56,7 +56,7 @@ Home Manager creates these files as links into `/nix/store/`. A Garuda Linux mac
 > [!NOTE]
 > Every program in the machine can then read the installed software and the generated configuration files of the host. Secrets do not belong into the Nix store in any case, because every user of the host can read it.
 
-If a hook or an MCP server needs a service of the host, add its port to `ports`.
+If a hook or an MCP server needs a service of the host, [forward its port](./host-services.md).
 
 ## Protected files
 

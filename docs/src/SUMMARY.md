@@ -12,6 +12,7 @@
 
 - [Working with a machine](./usage.md)
 - [Network filter](./network.md)
+- [Services on the host](./host-services.md)
 - [Troubleshooting](./troubleshooting.md)
 
 # Reference

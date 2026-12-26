@@ -2,7 +2,7 @@
 
 By default, a machine reaches the internet, but no private networks. The local network and [Tailscale](https://tailscale.com) are among them. The ranges are listed in `block_networks`.
 
-Services on the host are not reachable either. To forward a TCP port of the host's `127.0.0.1` to the same port in the machine, add it to `ports`.
+Services on the host are not reachable either. To use one of them in the machine, [forward its port](./host-services.md).
 
 ## Reaching a single host
 
