@@ -27,6 +27,33 @@ The network filter does not apply to forwarded ports, so no entry in `allow_netw
 > [!WARNING]
 > Every program in the machine can use a forwarded service. Many services trust all connections from `127.0.0.1` and do not ask for a password. Claude Code then has full access to their data.
 
+## Limiting a port
+
+`port_rules` limits a port to certain HTTP requests. A rule consists of the port, a method and a path:
+
+```toml
+ports = [8080]
+port_rules = ["8080 GET /docs/*", "8080 GET /health"]
+```
+
+All other requests to this port are refused. `*` as the method stands for all methods. In a path, `*` matches any characters, including `/`. Query strings are not checked. A port without a rule is not filtered.
+
+An MCP server receives all calls on the same path. To limit it to some of its tools, add their names to the rule for `POST`:
+
+```toml
+ports = [8080]
+port_rules = [
+  "8080 GET /mcp",
+  "8080 DELETE /mcp",
+  "8080 POST /mcp search read_*",
+]
+```
+
+Claude Code still sees the other tools in the list, but calls to them fail. MCP resources and prompts are refused as well.
+
+- Only HTTP without TLS is supported. WebSockets and requests without a `Content-Length` are refused.
+- Refused requests are in the journal of `systemd-claude-<name>-port-<port>.service` on the host.
+
 ## MCP servers
 
 An MCP server that uses HTTP can run on the host and be used from the machine. Forward its port, then register it in the machine:
@@ -71,6 +98,18 @@ This provides the tools of ai-memory. To record sessions as well, Claude Code ne
 
 > [!NOTE]
 > The machine can read and change the whole memory, including the pages of projects that are not shared with it.
+
+To let the machine search and read the memory, but not change it, [limit the port](#limiting-a-port):
+
+```toml
+port_rules = [
+  "49374 GET /mcp",
+  "49374 DELETE /mcp",
+  "49374 POST /mcp memory_query memory_read_page memory_recent",
+]
+```
+
+This also stops the hooks from recording sessions, because they use other paths.
 
 ## Troubleshooting
 

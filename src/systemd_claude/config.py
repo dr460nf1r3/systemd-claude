@@ -6,6 +6,7 @@ import zlib
 from dataclasses import asdict, dataclass, field
 from ipaddress import IPv4Interface, IPv4Network
 from pathlib import Path
+from typing import NamedTuple
 
 DECLARED_DIR = Path("/etc/systemd-claude")
 CREATED_DIR = Path("/var/lib/systemd-claude")
@@ -28,6 +29,7 @@ PACKAGE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9@._+-]*")
 MIN_SCALE, MAX_SCALE = 0.5, 4
 WINDOW_SIZE_PATTERN = re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")
 MEMORY_PATTERN = re.compile(r"[1-9][0-9]*[KMGT%]")
+PORT_RULE_PATTERN = re.compile(r"(\d{1,5}) ([A-Z]+|\*) (/[!-~]*)((?: [!-~]+)*)")
 DOMAIN_PATTERN = re.compile(r"[a-z0-9_]([a-z0-9_.-]*[a-z0-9])?")
 
 # RFC 1918, carrier-grade NAT (also Tailscale) and link-local addresses
@@ -44,6 +46,25 @@ class Error(Exception):
     pass
 
 
+class PortRule(NamedTuple):
+    port: int
+    method: str
+    path: str
+    # MCP tools, if the requests are limited to them
+    tools: tuple[str, ...]
+
+
+def parse_port_rule(text: str) -> PortRule:
+    match = PORT_RULE_PATTERN.fullmatch(text)
+    if match is None:
+        raise Error(f"port rule {text!r} must look like '8080 GET /path'")
+    port, method, path, tools = match.groups()
+    rule = PortRule(int(port), method, path, tuple(tools.split()))
+    if rule.tools and rule.method != "POST":
+        raise Error(f"port rule {text!r}: only POST can be limited to MCP tools")
+    return rule
+
+
 @dataclass(frozen=True)
 class Machine:
     name: str
@@ -58,6 +79,7 @@ class Machine:
     audit_files: list[str] = field(default_factory=list)
     share_gids: list[int] = field(default_factory=list)
     ports: list[int] = field(default_factory=list)
+    port_rules: list[str] = field(default_factory=list)
     allow_domains: list[str] = field(default_factory=list)
     block_domains: list[str] = field(default_factory=list)
     allow_networks: list[str] = field(default_factory=list)
@@ -117,6 +139,9 @@ class Machine:
             raise Error(f"window_scale must be between {MIN_SCALE} and {MAX_SCALE}")
 
     def _check_network(self) -> None:
+        for rule in self.port_rules:
+            if parse_port_rule(rule).port not in self.ports:
+                raise Error(f"port rule {rule!r}: the port is not in ports")
         for domain in (*self.allow_domains, *self.block_domains):
             if not DOMAIN_PATTERN.fullmatch(domain):
                 raise Error(f"domain {domain!r} must be a plain name, it includes its subdomains")

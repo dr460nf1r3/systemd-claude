@@ -110,6 +110,20 @@ let
 
         ports = listOption types.port "TCP ports of the host's loopback, forwarded into the machine.";
 
+        port_rules = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [
+            "8080 GET /docs/*"
+            "8080 POST /mcp search read_*"
+          ];
+          description = ''
+            HTTP requests that the services behind `ports` accept from the machine, as port, method
+            and path. Names after the path limit an MCP server to these tools. A port without a rule
+            is not filtered.
+          '';
+        };
+
         allow_domains = listOption types.str ''
           If not empty, the machine only reaches these domains, their subdomains and `allow_networks`.
         '';

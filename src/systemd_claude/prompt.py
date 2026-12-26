@@ -94,6 +94,11 @@ def _describe_network(machine: Machine) -> list[str]:
     if machine.ports:
         ports = ", ".join(str(port) for port in machine.ports)
         facts.append(f"These ports of 127.0.0.1 lead to services on the host: {ports}.")
+    if machine.port_rules:
+        facts.append(
+            "On these ports, only the listed HTTP requests and MCP tools are allowed: "
+            f"{', '.join(machine.port_rules)}."
+        )
     facts.append(
         "The user sets these limits on the host. If one of them blocks the task, say so "
         "instead of working around it."

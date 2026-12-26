@@ -6,7 +6,7 @@ import time
 from importlib import resources
 from pathlib import Path
 
-from . import network, protection, rootfs
+from . import network, portfilter, protection, rootfs
 from .config import CLAUDE_CONFIG_PATTERN, GUEST_ID, UID_RANGE, Error, Machine
 from .distros import DISTROS, get_distro
 from .run import is_successful, run
@@ -184,11 +184,11 @@ def _render_socket_unit(listen: str, mode: str = "") -> str:
     return f"[Socket]\nListenStream={listen}\n{mode}"
 
 
-def _render_proxy_unit(proxyd: Path, target: str, extra: str = "") -> str:
-    return f"[Service]\nExecStart={proxyd} {target}\n{extra}"
+def _render_proxy_unit(command: str, extra: str = "") -> str:
+    return f"[Service]\nExecStart={command}\n{extra}"
 
 
-def _write_ports(machine: Machine) -> list[str]:
+def _write_ports(machine: Machine, program: str) -> list[str]:
     if not machine.ports:
         return []
     host_proxyd = next((path for path in HOST_PROXYD if path.exists()), None)
@@ -204,8 +204,11 @@ def _write_ports(machine: Machine) -> list[str]:
         (UNIT_DIR / f"{host_unit}.socket").write_text(
             _render_socket_unit(path, "SocketMode=0666\n")
         )
+        command = f"{host_proxyd} 127.0.0.1:{port}"
+        if portfilter.find_rules(machine, port):
+            command = f"{program} hook filter {machine.name} {port}"
         (UNIT_DIR / f"{host_unit}.service").write_text(
-            _render_proxy_unit(host_proxyd, f"127.0.0.1:{port}", "DynamicUser=yes\n")
+            _render_proxy_unit(command, "DynamicUser=yes\n")
         )
         sockets.append(f"{host_unit}.socket")
 
@@ -213,7 +216,7 @@ def _write_ports(machine: Machine) -> list[str]:
         (guest / f"{guest_unit}.socket").write_text(_render_socket_unit(f"127.0.0.1:{port}"))
         (guest / f"{guest_unit}.service").write_text(
             _render_proxy_unit(
-                get_distro(machine).socket_proxyd, f"/run/systemd-claude/port-{port}.sock"
+                f"{get_distro(machine).socket_proxyd} /run/systemd-claude/port-{port}.sock"
             )
         )
     wants = " ".join(f"systemd-claude-port-{port}.socket" for port in machine.ports)
@@ -246,7 +249,7 @@ def start(machine: Machine, program: str) -> None:
     devices = find_devices(machine)
     _make_runtime(machine)
     machine.applied_config.write_text(machine.to_toml())
-    sockets = _write_ports(machine)
+    sockets = _write_ports(machine, program)
     NSPAWN_DIR.mkdir(parents=True, exist_ok=True)
     (NSPAWN_DIR / f"{machine.name}.nspawn").write_text(render_nspawn_config(machine, devices))
     (UNIT_DIR / network.get_dns_unit(machine)).write_text(network.render_dns_unit(machine))

@@ -21,6 +21,7 @@ from . import (
     machine,
     network,
     notify,
+    portfilter,
     rootfs,
     setup,
     snapshots,
@@ -117,6 +118,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         read_only_files=args.protect,
         audit_files=args.audit,
         ports=args.port,
+        port_rules=args.port_rule,
         render_node=args.render_node,
         window_size=args.window_size,
         window_scale=args.window_scale,
@@ -552,6 +554,7 @@ HOOKS: dict[str, Command] = {
     "cleanup": on_machine(machine.cleanup),
     "wayland": serve_wayland,
     "notify": on_machine(notify.serve),
+    "filter": lambda args: portfilter.serve(config.load_machine(args.name), int(args.value)),
 }
 
 
@@ -585,6 +588,11 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         metavar="PATTERN",
     )
     add_list("--port", "host loopback TCP port", type=int)
+    add_list(
+        "--port-rule",
+        "HTTP requests that a port accepts, such as '8080 GET /docs/*', all without a rule",
+        metavar="RULE",
+    )
     sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
     sub.add_argument("--window-size", default="1600x900", help="size of the desktop")
     sub.add_argument("--window-scale", default=1.0, type=float, help="scaling of the desktop")

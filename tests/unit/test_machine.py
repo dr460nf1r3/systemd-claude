@@ -123,6 +123,20 @@ def test_prepare_mounts_shares_with_idmap(units, owner, commands):
     assert f"unshare --net mount --types sysfs sysfs {test.runtime}/sysfs" in commands.lines()
 
 
+def test_ports_with_rules_go_through_the_filter(units, owner, commands):
+    owner(1000, 100)
+    commands.failing.append("is-active --quiet")
+    test = make_machine(ports=[8123, 8124], port_rules=["8124 GET /"], render_node="none")
+    (test.root / "etc").mkdir(parents=True)
+    machine.start(test, "/bin/systemd-claude")
+    services = [
+        (units / f"units/systemd-claude-test-port-{port}.service").read_text()
+        for port in test.ports
+    ]
+    assert "127.0.0.1:8123" in services[0]
+    assert "ExecStart=/bin/systemd-claude hook filter test 8124\n" in services[1]
+
+
 def test_start_reports_a_machine_that_does_not_boot(units, owner, commands, monkeypatch):
     owner(1000, 100)
     commands.failing.append("is-active")

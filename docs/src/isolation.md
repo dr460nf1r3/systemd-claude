@@ -27,4 +27,6 @@ A machine keeps Claude Code away from your home directory, your credentials and 
 
 Share single projects instead of a directory with all of them, or use [`project_only`](./usage.md#sharing-a-single-project). Commit your work before a session, so that `git diff` shows what has changed. `git status` does not show changes in `.git/hooks/`, but [`audit_files`](./configuration.md#changed-files) lists them after a run.
 
+If you forward a port, limit it to the requests that the machine needs with [`port_rules`](./host-services.md#limiting-a-port).
+
 If the projects contain confidential data, set `allow_domains`. Without it, a program in the machine can send the content of the shares to any server on the internet.

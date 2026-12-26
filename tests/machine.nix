@@ -113,6 +113,11 @@ in
       script = "cd /etc && exec ${pkgs.python3.interpreter} -m http.server --bind 127.0.0.1 8123";
     };
 
+    systemd.services.filtered = {
+      wantedBy = [ "multi-user.target" ];
+      script = "cd /etc && exec ${pkgs.python3.interpreter} -m http.server --bind 127.0.0.1 8125";
+    };
+
     # Host service on all addresses, which the machine must not reach
     systemd.services.exposed = {
       wantedBy = [ "multi-user.target" ];
@@ -156,7 +161,11 @@ in
         hidden_files = [ ".env" ];
         read_only_files = [ ".git/hooks" ];
         audit_files = [ ".envrc" ];
-        ports = [ 8123 ];
+        ports = [
+          8123
+          8125
+        ];
+        port_rules = [ "8125 GET /hostname" ];
         allow_domains = [ "allowed.test" ];
         block_domains = [ "blocked.allowed.test" ];
         render_node = "/dev/dri/renderD128";
@@ -246,6 +255,10 @@ in
     with subtest("network"):
         host.succeed(guest("curl --fail --max-time 5 http://127.0.0.1:8123/hostname"))
         host.fail(guest("curl --fail --max-time 5 http://$(ip route show default | cut -d' ' -f3):8124/"))
+
+    with subtest("port rules"):
+        host.succeed(guest("curl --fail --max-time 5 http://127.0.0.1:8125/hostname"))
+        host.fail(guest("curl --fail --max-time 5 http://127.0.0.1:8125/os-release"))
 
     with subtest("network filter"):
         def fetch(address):
