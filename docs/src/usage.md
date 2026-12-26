@@ -38,7 +38,11 @@ To start Claude Code in the background, pass `--bg` and the task:
 $ systemd-claude run claude --bg "update the dependencies and run the tests"
 ```
 
-It keeps running after the command has returned and after the terminal is closed. `systemd-claude jobs claude` opens the overview of Claude Code with all jobs. To work with a single one, add an action and its ID:
+To move an open session to the background, enter `/bg`, or press `←` while the prompt is empty. Wait until the overview of Claude Code is shown, then close the terminal. If a tool or request is still running, press `←` a second time to move the session right away.
+
+A session in the background keeps running after the command has returned and after the terminal is closed. If you close the terminal without moving the session, it ends. Continue it with `systemd-claude run claude --continue`.
+
+`systemd-claude jobs claude` opens the overview with all of them. To work with a single one, add an action and its ID:
 
 | Command                                  | Effect                   |
 | ---------------------------------------- | ------------------------ |
@@ -47,7 +51,7 @@ It keeps running after the command has returned and after the terminal is closed
 | `systemd-claude jobs claude stop <id>`   | stops it                 |
 | `systemd-claude jobs claude rm <id>`     | removes it from the list |
 
-Stopping the machine ends all jobs. Sessions that were moved to the background from within Claude Code end with the command that started them, so use `--bg` for tasks that have to continue.
+Stopping the machine ends all jobs. Claude Code ends the process of a finished job after about an hour, attaching starts it again.
 
 ## Notifications
 

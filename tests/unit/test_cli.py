@@ -348,9 +348,8 @@ def test_background_jobs_outlive_the_command(call, commands, tmp_path, monkeypat
     declare(shares=[str(tmp_path)], notifications=False)
     monkeypatch.chdir(tmp_path)
     assert call("run", "test", "--bg", "fix it") == 0
-    assert "--property=KillMode=process" in commands.calls[-1]
-    assert call("run", "test", "fix it") == 0
-    assert "--property=KillMode=control-group" in commands.calls[-1]
+    launcher = "/run/current-system/sw/bin/systemd-run --user --scope --quiet --collect --"
+    assert f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={launcher}" in commands.calls[-1]
     assert "cannot run background jobs" in call("run", "test", "--ephemeral", "--bg", "fix it")
 
 

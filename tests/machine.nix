@@ -373,6 +373,19 @@ in
     with subtest("packages and setup script"):
         host.succeed(guest("cowsay hello && grep -c run ~/setup-runs | grep -x 1 && touch ~/setup-allowed"))
 
+    with subtest("background jobs outlive the terminal"):
+        trust = '{"hasCompletedOnboarding": true, "projects": {"/srv/share": {"hasTrustDialogAccepted": true}}}'
+        host.succeed(guest(f"echo {shlex.quote(trust)} > ~/.claude.json"))
+        # Claude Code repeats the request for minutes, as nothing listens there
+        api = "--env ANTHROPIC_BASE_URL=http://127.0.0.1:9 --env ANTHROPIC_API_KEY=dummy"
+        print(host.succeed(alice(f"systemd-claude run {api} test --bg hello 2>&1")))
+        host.sleep(8)
+        assert "in the background" in host.succeed(alice("systemd-claude status test"))
+        host.sleep(8)
+        assert "in the background" in host.succeed(alice("systemd-claude status test"))
+        host.succeed(guest("claude daemon stop --any"))
+        host.wait_until_fails(alice("systemd-claude status test | grep 'in the background'"), timeout=30)
+
     with subtest("a changed configuration waits for the desktop"):
         config = host.succeed("cat /etc/systemd-claude/test.toml").replace("cpus = 7", "cpus = 6")
         host.succeed(f"rm /etc/systemd-claude/test.toml && echo {shlex.quote(config)} > /etc/systemd-claude/test.toml")

@@ -30,6 +30,7 @@ HOOK_DIR = "etc/systemd-claude/pacman-hooks"
 
 class Garuda(Distro):
     socket_proxyd = Path("/usr/lib/systemd/systemd-socket-proxyd")
+    systemd_run = Path("/usr/bin/systemd-run")
     update_command = ("garuda-update",)
     files = {  # noqa: RUF012
         "mcp.json": "/etc/systemd-claude/mcp.json",

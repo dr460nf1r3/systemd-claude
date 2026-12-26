@@ -14,6 +14,7 @@ NIX = ("nix", "--extra-experimental-features", "nix-command flakes")
 
 class NixOS(Distro):
     socket_proxyd = Path("/run/current-system/systemd/lib/systemd/systemd-socket-proxyd")
+    systemd_run = Path("/run/current-system/sw/bin/systemd-run")
     uses_host_store = False
     prompt = (
         "The system is NixOS with its own Nix store. Get further programs with "

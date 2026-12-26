@@ -327,6 +327,10 @@ def run_in_guest(
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
         f"--property=KillMode={'process' if keep_processes else 'control-group'}",
+        # Background jobs get units of their own, so they outlive this one. Not through env,
+        # which is a multi-call program on NixOS and fails with the names Claude Code sets
+        f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={get_distro(target).systemd_run} "
+        "--user --scope --quiet --collect --",
         # Otherwise systemd replaces $NAME in the arguments
         "--expand-environment=no",
         f"--working-directory={directory}",
@@ -416,7 +420,7 @@ def start_claude(
         command = ["bash", "-c", wrapper, "bash", *command]
     before = audit.read_state(target)
     try:
-        return run_in_guest(target, command, directory, keep_processes=is_background(arguments))
+        return run_in_guest(target, command, directory)
     finally:
         audit.print_changes(before, audit.read_state(target))
 
@@ -430,9 +434,7 @@ def manage_jobs(args: argparse.Namespace) -> int:
     if args.action and not args.job:
         raise Error(f"{args.action} needs the ID of a job, see: systemd-claude jobs {target.name}")
     command = [args.action, args.job] if args.action else ["agents"]
-    # Claude Code may start its supervisor here, which has to outlive this command
-    home = Path("/home", target.guest_user)
-    return run_in_guest(target, ["claude", *command], home, keep_processes=True)
+    return run_in_guest(target, ["claude", *command], Path("/home", target.guest_user))
 
 
 def shell(args: argparse.Namespace) -> int:

@@ -8,8 +8,9 @@ from systemd_claude.config import Machine
 class Distro(ABC):
     """Everything about a machine that depends on its distribution."""
 
-    # Path in the machine
+    # Paths in the machine
     socket_proxyd: ClassVar[Path]
+    systemd_run: ClassVar[Path]
     # Tells Claude Code how to install packages
     prompt: ClassVar[str]
     # Whether the machine sees the store of the host, which files of Home Manager link to
