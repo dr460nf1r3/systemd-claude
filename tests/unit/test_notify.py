@@ -1,4 +1,3 @@
-import json
 import socket
 import threading
 import time
@@ -25,7 +24,7 @@ def test_text(event, text):
 
 
 def test_settings_cover_both_events():
-    assert set(json.loads(notify.render_settings())["hooks"]) == {"Notification", "Stop"}
+    assert set(notify.build_settings()["hooks"]) == {"Notification", "Stop"}
 
 
 def wait_until(condition) -> None:

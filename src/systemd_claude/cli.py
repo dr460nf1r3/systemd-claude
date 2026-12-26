@@ -1,5 +1,6 @@
 import argparse
 import itertools
+import json
 import os
 import secrets
 import shutil
@@ -344,13 +345,13 @@ def run_claude(args: argparse.Namespace) -> int:
     arguments = args.arguments[len(options) :]
     project_only = target.project_only or "--project-only" in options
     if not (project_only or options):
-        return start_claude(target, arguments, args.wrapper)
+        return start_claude(target, arguments, args.wrapper, args.env)
     directory = find_shared_directory(target)
     if is_background(arguments):
         raise Error("a temporary copy is deleted at the end, so it cannot run background jobs")
     if project_only:
         target = share_only_project(target, directory)
-    return run_in_copy(target, arguments, args.wrapper)
+    return run_in_copy(target, arguments, args.wrapper, args.env)
 
 
 def share_only_project(target: Machine, directory: Path) -> Machine:
@@ -370,7 +371,9 @@ def share_only_project(target: Machine, directory: Path) -> Machine:
     )
 
 
-def run_in_copy(source: Machine, arguments: list[str], wrapper: str | None) -> int:
+def run_in_copy(
+    source: Machine, arguments: list[str], wrapper: str | None, env: list[tuple[str, str]]
+) -> int:
     """Runs Claude Code in a copy of the machine, which is deleted afterwards."""
     target = replace(source, name=f"tmp-{secrets.token_hex(3)}", ephemeral=True)
     config.require_unique_slot(target)
@@ -379,14 +382,16 @@ def run_in_copy(source: Machine, arguments: list[str], wrapper: str | None) -> i
         signal.signal(number, signal.default_int_handler)
     copy_machine(source, target, "")
     try:
-        return start_claude(target, arguments, wrapper)
+        return start_claude(target, arguments, wrapper, env)
     finally:
         stop_helpers(target)
         as_root("stop", target.name)
         as_root("hook", "remove", target.name)
 
 
-def start_claude(target: Machine, arguments: list[str], wrapper: str | None) -> int:
+def start_claude(
+    target: Machine, arguments: list[str], wrapper: str | None, env: list[tuple[str, str]]
+) -> int:
     directory = find_shared_directory(target)
     ensure_started(target)
     if machine.find_render_node(target):
@@ -397,9 +402,15 @@ def start_claude(target: Machine, arguments: list[str], wrapper: str | None) -> 
         f"--append-system-prompt={render_prompt(target)}",
         *target.claude_args,
     ]
+    settings: dict[str, Any] = {}
     if target.notifications:
         ensure_helper(target, "notify", notify.SOCKET)
-        claude.insert(1, f"--settings={notify.render_settings()}")
+        settings |= notify.build_settings()
+    if env:
+        # A session that moves to the background loses the variables of its process
+        settings["env"] = dict(env)
+    if settings:
+        claude.insert(1, f"--settings={json.dumps(settings)}")
     command = [*claude, *arguments]
     if wrapper:
         command = ["bash", "-c", wrapper, "bash", *command]
@@ -622,7 +633,22 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument("--prompt", default="", help="further instructions for Claude Code")
 
 
+def parse_variable(text: str) -> tuple[str, str]:
+    name, separator, value = text.partition("=")
+    if not (name and separator):
+        raise argparse.ArgumentTypeError(f"{text} is not NAME=VALUE")
+    return name, value
+
+
 def add_run_options(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--env",
+        action="append",
+        default=[],
+        type=parse_variable,
+        metavar="NAME=VALUE",
+        help="environment variable for Claude Code, also in the background, can be repeated",
+    )
     sub.add_argument(
         "--wrapper",
         metavar="SCRIPT",

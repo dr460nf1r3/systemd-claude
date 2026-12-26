@@ -25,14 +25,14 @@ MIN_INTERVAL = 2
 IGNORED_TYPES = ("idle_prompt", "auth_success")
 
 
-def render_settings() -> str:
+def build_settings() -> dict[str, Any]:
     """Settings that make Claude Code in the machine post to the socket."""
     command = (
         f"curl --silent --max-time 2 --unix-socket /run/systemd-claude/{SOCKET} "
         "--data-binary @- http://localhost/ || true"
     )
     hooks = [{"hooks": [{"type": "command", "command": command}]}]
-    return json.dumps({"hooks": {"Notification": hooks, "Stop": hooks}})
+    return {"hooks": {"Notification": hooks, "Stop": hooks}}
 
 
 def build_text(event: Any) -> str | None:

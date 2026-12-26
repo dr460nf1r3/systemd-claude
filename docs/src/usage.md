@@ -22,6 +22,14 @@ If Claude Code needs environment variables or helper programs, pass a Bash scrip
 $ systemd-claude run --wrapper 'export EDITOR=vim; "$@"' claude
 ```
 
+Variables that are exported there do not reach a session after it has moved to the [background](#background-jobs). Pass them with `--env` instead, which can be repeated:
+
+```console
+$ systemd-claude run --env EDITOR=vim claude
+```
+
+Do not use `--env` for secrets. The values are visible in the list of processes, on the host and in the machine.
+
 ## Background jobs
 
 To start Claude Code in the background, pass `--bg` and the task:

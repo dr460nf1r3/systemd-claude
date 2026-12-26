@@ -354,6 +354,14 @@ def test_background_jobs_outlive_the_command(call, commands, tmp_path, monkeypat
     assert "cannot run background jobs" in call("run", "test", "--ephemeral", "--bg", "fix it")
 
 
+def test_variables_are_passed_as_settings(call, commands, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)], notifications=False)
+    monkeypatch.chdir(tmp_path)
+    assert call("run", "--env", "A=1=2", "--env", "B=", "test") == 0
+    assert '--settings={"env": {"A": "1=2", "B": ""}}' in commands.calls[-1]
+    assert call("run", "--env", "A", "test") == 2
+
+
 def test_jobs(call, commands):
     declare()
     assert call("jobs", "test") == 0
