@@ -368,6 +368,15 @@ in
         host.fail("mountpoint -q /run/systemd-claude/test/shares/0")
         host.fail("iptables -S | grep ve-test")
 
+    with subtest("an update does not follow links to the host"):
+        profiles = "/var/lib/machines/test/nix/var/nix/profiles"
+        system = host.succeed(f"readlink {profiles}/$(readlink {profiles}/system)").strip()
+        host.succeed(f"mkdir /srv/trap && mv {profiles} {profiles}.old && ln -s /srv/trap {profiles}")
+        host.fail(f"systemd-claude hook update test {system}")
+        assert host.succeed("ls -A /srv/trap") == ""
+        host.succeed(f"rm {profiles} && mv {profiles}.old {profiles}")
+        host.succeed(f"systemd-claude hook update test {system}")
+
     with subtest("snapshots"):
         nested = "/var/lib/machines/test/home/claude/nested"
         host.succeed(f"btrfs subvolume create {nested} && echo old > {nested}/file")

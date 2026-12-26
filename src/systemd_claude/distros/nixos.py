@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 
 from systemd_claude.config import Error
-from systemd_claude.run import capture_output, run
+from systemd_claude.run import capture_output
+from systemd_claude.untrusted import require_real_directory, run_confined
 
 from .base import Distro
 
@@ -32,9 +33,11 @@ class NixOS(Distro):
 
     def install(self) -> None:
         root, system = self.machine.root, Path(self.machine.image)
-        run(*NIX, "copy", "--no-check-sigs", "--to", f"local?root={root}", system)
-        run("nix-env", "--store", root, "--profile", root / SYSTEM_PROFILE, "--set", system)
+        run_confined(root, *NIX, "copy", "--no-check-sigs", "--to", f"local?root={root}", system)
+        profile = root / SYSTEM_PROFILE
+        run_confined(root, "nix-env", "--store", root, "--profile", profile, "--set", system)
         for directory in ("etc", "sbin", "usr", "var", "root"):
+            require_real_directory(root / directory)
             (root / directory).mkdir(exist_ok=True)
         init = root / "sbin/init"
         init.unlink(missing_ok=True)

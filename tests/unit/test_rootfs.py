@@ -1,6 +1,6 @@
 import pytest
 
-from systemd_claude import rootfs
+from systemd_claude import rootfs, untrusted
 from systemd_claude.config import DISTRO_NAMES, Error, Machine
 from systemd_claude.distros import DISTROS, get_distro
 from systemd_claude.distros.garuda import Garuda
@@ -39,10 +39,16 @@ def test_build_rejects_images_without_attribute():
         get_distro(make_machine("/infra", "nixos")).build_image()
 
 
-def test_nixos_root_boots_the_system_profile(host, commands, tmp_path):
-    system = tmp_path / "system"
-    (system / "etc").mkdir(parents=True)
-    (system / "etc/os-release").write_text("ID=nixos\n")
+@pytest.fixture
+def system(monkeypatch, tmp_path):
+    monkeypatch.setattr(untrusted.shutil, "which", lambda name: f"/bin/{name}")
+    path = tmp_path / "system"
+    (path / "etc").mkdir(parents=True)
+    (path / "etc/os-release").write_text("ID=nixos\n")
+    return path
+
+
+def test_nixos_root_boots_the_system_profile(host, commands, system):
     commands.failing.append("btrfs")
     target = make_machine(system, "nixos")
 
@@ -50,6 +56,28 @@ def test_nixos_root_boots_the_system_profile(host, commands, tmp_path):
 
     assert str((target.root / "sbin/init").readlink()) == "/nix/var/nix/profiles/system/init"
     assert (target.root / "etc/os-release").read_text() == "ID=nixos\n"
+
+
+def test_update_does_not_follow_links_to_the_host(host, commands, system):
+    outside = host / "outside"
+    outside.mkdir()
+    (outside / "init").write_text("host")
+    target = make_machine(system, "nixos")
+    target.root.mkdir()
+    (target.root / "sbin").symlink_to(outside)
+
+    with pytest.raises(Error, match="link"):
+        NixOS(target).install()
+    assert (outside / "init").read_text() == "host"
+
+
+def test_nix_can_only_write_to_the_root(host, commands, system):
+    target = make_machine(system, "nixos")
+    target.root.mkdir()
+    NixOS(target).install()
+    nix = [line for line in commands.lines() if "/bin/nix" in line]
+    assert len(nix) == 2
+    assert all(f"ProtectSystem=strict --property=ReadWritePaths={target.root} " in x for x in nix)
 
 
 def test_reset_identity_does_not_follow_links_to_the_host(tmp_path):
