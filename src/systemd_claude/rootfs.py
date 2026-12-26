@@ -4,6 +4,7 @@ from pathlib import Path
 from .config import Error, Machine, require_unique_slot
 from .distros import get_distro
 from .run import is_successful, run
+from .untrusted import require_real_directory
 
 
 def create(machine: Machine) -> None:
@@ -46,6 +47,7 @@ def copy_tree(source: Path, target: Path) -> None:
 
 def reset_identity(root: Path) -> None:
     """Lets systemd create a new machine ID, which the journal and D-Bus tell machines apart by."""
+    require_real_directory(root / "etc")
     machine_id = root / "etc/machine-id"
     if machine_id.is_file() and not machine_id.is_symlink():
         machine_id.write_text("")

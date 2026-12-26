@@ -52,6 +52,18 @@ def test_nixos_root_boots_the_system_profile(host, commands, tmp_path):
     assert (target.root / "etc/os-release").read_text() == "ID=nixos\n"
 
 
+def test_reset_identity_does_not_follow_links_to_the_host(tmp_path):
+    outside, root = tmp_path / "outside", tmp_path / "root"
+    for directory in (outside, root):
+        directory.mkdir()
+    (outside / "machine-id").write_text("host")
+    (root / "etc").symlink_to(outside)
+
+    with pytest.raises(Error, match="link"):
+        rootfs.reset_identity(root)
+    assert (outside / "machine-id").read_text() == "host"
+
+
 def test_garuda_is_provisioned(host, commands, image, monkeypatch):
     commands.failing.append("btrfs")
     target = make_machine(image)
