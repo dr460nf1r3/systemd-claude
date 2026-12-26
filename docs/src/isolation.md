@@ -25,6 +25,6 @@ A machine keeps Claude Code away from your home directory, your credentials and 
 
 ## Reducing the exposure
 
-Share single projects instead of a directory with all of them, and commit your work before a session, so that `git diff` shows what has changed. `git status` does not show changes in `.git/hooks/`.
+Share single projects instead of a directory with all of them, or use [`project_only`](./usage.md#sharing-a-single-project). Commit your work before a session, so that `git diff` shows what has changed. `git status` does not show changes in `.git/hooks/`.
 
 If the projects contain confidential data, set `allow_domains`. Without it, a program in the machine can send the content of the shares to any server on the internet.

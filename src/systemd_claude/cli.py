@@ -1,4 +1,5 @@
 import argparse
+import itertools
 import os
 import secrets
 import shutil
@@ -31,6 +32,9 @@ from .prompt import render_prompt
 from .run import capture_output, is_successful, run
 
 Command = Callable[[argparse.Namespace], int | None]
+
+# Options of run that follow the name of the machine
+RUN_OPTIONS = ("--ephemeral", "--project-only")
 
 
 def find_program() -> str:
@@ -116,6 +120,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         window_scale=args.window_scale,
         kvm=args.kvm,
         ephemeral=args.ephemeral,
+        project_only=args.project_only,
         memory=args.memory,
         cpus=args.cpus,
         tasks=args.tasks,
@@ -331,12 +336,34 @@ def run_in_guest(
 
 def run_claude(args: argparse.Namespace) -> int:
     target = load_as_user(args)
-    if args.arguments[:1] == ["--ephemeral"]:
-        find_shared_directory(target)
-        if is_background(args.arguments):
-            raise Error("a temporary copy is deleted at the end, so it cannot run background jobs")
-        return run_in_copy(target, args.arguments[1:], args.wrapper)
-    return start_claude(target, args.arguments, args.wrapper)
+    options = list(itertools.takewhile(RUN_OPTIONS.__contains__, args.arguments))
+    arguments = args.arguments[len(options) :]
+    project_only = target.project_only or "--project-only" in options
+    if not (project_only or options):
+        return start_claude(target, arguments, args.wrapper)
+    directory = find_shared_directory(target)
+    if is_background(arguments):
+        raise Error("a temporary copy is deleted at the end, so it cannot run background jobs")
+    if project_only:
+        target = share_only_project(target, directory)
+    return run_in_copy(target, arguments, args.wrapper)
+
+
+def share_only_project(target: Machine, directory: Path) -> Machine:
+    """The machine with the Git repository of the directory as its only share."""
+    # The innermost share, which decides whether the directory is writable
+    share = max(
+        (Path(share) for share in target.all_shares if directory.is_relative_to(share)),
+        key=lambda path: len(path.parts),
+    )
+    parents = [path for path in (directory, *directory.parents) if path.is_relative_to(share)]
+    project = next((path for path in parents if (path / ".git").exists()), directory)
+    is_writable = str(share) in target.shares
+    return replace(
+        target,
+        shares=[str(project)] if is_writable else [],
+        read_only_shares=[] if is_writable else [str(project)],
+    )
 
 
 def run_in_copy(source: Machine, arguments: list[str], wrapper: str | None) -> int:
@@ -554,6 +581,11 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument(
         "--ephemeral", action="store_true", help="discard all changes when the machine stops"
     )
+    sub.add_argument(
+        "--project-only",
+        action="store_true",
+        help="share only the current project with Claude Code, in a temporary copy",
+    )
     sub.add_argument("--memory", default="", help="limit of RAM, for example 16G or 50%%")
     sub.add_argument("--cpus", default=0, type=int, help="limit of CPU time in cores")
     sub.add_argument("--tasks", default=0, type=int, help="limit of processes and threads")
@@ -580,7 +612,8 @@ def add_run_options(sub: argparse.ArgumentParser) -> None:
     sub.add_argument(
         "arguments",
         nargs=argparse.REMAINDER,
-        help="arguments of claude, or --ephemeral first to run it in a temporary copy",
+        help="arguments of claude, after --ephemeral to run it in a temporary copy, "
+        "or --project-only to also share only the current project with it",
     )
 
 

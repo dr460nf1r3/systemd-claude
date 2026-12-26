@@ -274,6 +274,47 @@ def test_ephemeral_run_deletes_the_copy(call, commands, tmp_path, monkeypatch):
     assert "--ephemeral" not in claude
 
 
+@pytest.fixture
+def project(tmp_path):
+    for name in ("app/.git", "app/src", "plain/src", "docs/.git"):
+        (tmp_path / name).mkdir(parents=True)
+    return tmp_path
+
+
+@pytest.mark.parametrize(
+    ("directory", "shares", "read_only"),
+    [
+        ("app/src", ["app"], []),
+        ("plain/src", ["plain/src"], []),
+        ("docs", [], ["docs"]),
+    ],
+)
+def test_project_only_narrows_the_shares(project, directory, shares, read_only):
+    target = make_machine(shares=[str(project)], read_only_shares=[str(project / "docs")])
+    narrowed = cli.share_only_project(target, project / directory)
+    assert narrowed.shares == [str(project / name) for name in shares]
+    assert narrowed.read_only_shares == [str(project / name) for name in read_only]
+
+
+def test_project_only_does_not_leave_the_share(project):
+    target = make_machine(shares=[str(project / "app/src")])
+    assert cli.share_only_project(target, project / "app/src").shares == target.shares
+
+
+@pytest.mark.parametrize("arguments", [["--ephemeral", "--project-only"], ["--project-only"], []])
+def test_project_only_runs_in_a_copy(call, commands, project, monkeypatch, arguments):
+    declare(shares=[str(project)], notifications=False, project_only=not arguments)
+    monkeypatch.chdir(project / "app")
+    monkeypatch.setattr(cli.signal, "signal", lambda *_: None)
+    assert call("run", "test", *arguments, "--resume") == 0
+    configuration = next(text for text in commands.inputs if text)
+    assert f'shares = ["{project}/app"]' in configuration
+    claude = next(argv for argv in commands.calls if "claude" in argv)
+    assert "--machine=claude@test" not in claude
+    assert claude[-1] == "--resume"
+    assert "--project-only" not in claude
+
+
 def test_ephemeral_machines_are_not_updated(call, commands):
     declare(ephemeral=True)
     commands.failing.append("is-active")

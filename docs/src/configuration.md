@@ -29,6 +29,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                                 |
 | `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests                |
 | `ephemeral`        | `false`          | whether all changes are lost when the machine stops                                   |
+| `project_only`     | `false`          | whether `run` [shares only the current project](./usage.md#sharing-a-single-project)  |
 | `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                          |
 | `cpus`             | `0`              | limit of CPU time in cores                                                            |
 | `tasks`            | `0`              | limit of processes and threads                                                        |
@@ -131,6 +132,7 @@ kvm = true
 | `--window-scale`    | `window_scale`            |
 | `--kvm`             | `kvm`                     |
 | `--ephemeral`       | `ephemeral`               |
+| `--project-only`    | `project_only`            |
 | `--memory`          | `memory`                  |
 | `--cpus`            | `cpus`                    |
 | `--tasks`           | `tasks`                   |

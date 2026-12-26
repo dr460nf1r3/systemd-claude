@@ -288,6 +288,10 @@ in
         host.succeed(guest("claude --version"))
         host.succeed(alice("systemd-claude run test --version"))
         host.succeed(alice("systemd-claude run test --ephemeral --version"))
+        host.succeed(alice("mkdir -p /srv/share/other"))
+        only = "test -e /srv/share/app && ! test -e /srv/share/other && ! test -e /srv/docs/page && echo isolated"
+        only = f"cd app && systemd-claude run --wrapper '{only}' test --project-only"
+        assert "isolated" in host.succeed(alice(only))
         assert "wrapped" in host.succeed(alice("systemd-claude run --wrapper 'echo wrapped; \"$@\"' test --version"))
         host.fail("ls -d /var/lib/machines/tmp-* /var/lib/systemd-claude/tmp-*")
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"

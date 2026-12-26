@@ -66,6 +66,7 @@ class Machine:
     window_scale: float = 1.0
     kvm: bool = False
     ephemeral: bool = False
+    project_only: bool = False
     memory: str = ""
     cpus: int = 0
     tasks: int = 0

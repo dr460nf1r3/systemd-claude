@@ -153,6 +153,20 @@ If the host crashes in the meantime, the copy remains. `systemd-claude list` sho
 
 To discard the changes of a machine on every stop, set `ephemeral` to `true` in its configuration. Log in to Claude Code before that, otherwise the login is lost as well. Turn the setting off to update the machine.
 
+## Sharing a single project
+
+To give Claude Code access to the current project only, add `--project-only` after the name of the machine:
+
+```console
+$ systemd-claude run claude --project-only
+```
+
+This runs it in a temporary copy like `--ephemeral`, but the Git repository that contains the current directory is its only share. Outside of a repository, it is the current directory. To do this on every run, set `project_only` to `true`. `shell` and `desktop` still use the machine with all shares.
+
+- Other shares are missing in the copy, for example a shared `~/.claude/projects/`. The transcript of the session is then deleted with the copy.
+- A Git worktree needs the main repository. If that is in another directory, Git does not work in the copy.
+- Background jobs are not possible.
+
 ## Commands
 
 | Command                                         | Effect                                                                              |

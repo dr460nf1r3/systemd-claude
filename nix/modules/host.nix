@@ -163,6 +163,16 @@ let
           '';
         };
 
+        project_only = mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Whether `systemd-claude run` always uses a temporary copy of the machine that shares
+            only the current project. This is the Git repository, or the current directory outside
+            of one.
+          '';
+        };
+
         memory = mkOption {
           type = types.str;
           default = "";
