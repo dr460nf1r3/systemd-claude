@@ -98,6 +98,11 @@ let
           for example `.git/hooks`. Only those that exist when the machine starts are covered.
         '';
 
+        audit_files = listOption types.str ''
+          Names or patterns of files and directories in the writable shares, for example `.git/hooks`.
+          `systemd-claude run` lists those that have changed when Claude Code exits.
+        '';
+
         share_gids = listOption types.int ''
           Further host group IDs whose files in the shares are writable.
           The owner's primary group and the group with the owner's UID always are.

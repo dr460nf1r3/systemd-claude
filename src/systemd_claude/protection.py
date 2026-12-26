@@ -17,7 +17,7 @@ def render_protection(machine: Machine) -> list[str]:
     for index, share in enumerate(machine.all_shares):
         hidden: list[Path] = []
         for path in _walk(Path(share), hidden, machine.hidden_files):
-            if _matches(path, machine.read_only_files):
+            if matches(path, machine.read_only_files):
                 source = machine.runtime / "shares" / str(index) / path.relative_to(share)
                 lines.append(f"BindReadOnly={source}:{_check(path)}")
         lines += [f"Inaccessible={_check(path)}" for path in hidden]
@@ -30,14 +30,14 @@ def _walk(share: Path, hidden: list[Path], patterns: list[str]) -> Iterator[Path
             path = Path(directory, name)
             if path.is_symlink():
                 continue
-            if _matches(path, patterns):
+            if matches(path, patterns):
                 hidden.append(path)
             else:
                 yield path
         directories[:] = [name for name in directories if Path(directory, name) not in hidden]
 
 
-def _matches(path: Path, patterns: list[str]) -> bool:
+def matches(path: Path, patterns: list[str]) -> bool:
     for pattern in patterns:
         parts = Path(pattern).parts
         names = path.parts[-len(parts) :]

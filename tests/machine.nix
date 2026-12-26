@@ -155,6 +155,7 @@ in
         read_only_shares = [ "/srv/docs" ];
         hidden_files = [ ".env" ];
         read_only_files = [ ".git/hooks" ];
+        audit_files = [ ".envrc" ];
         ports = [ 8123 ];
         allow_domains = [ "allowed.test" ];
         block_domains = [ "blocked.allowed.test" ];
@@ -289,6 +290,9 @@ in
         host.succeed(alice("systemd-claude run test --version"))
         host.succeed(alice("systemd-claude run test --ephemeral --version"))
         host.succeed(alice("mkdir -p /srv/share/other"))
+        audit = "systemd-claude run --wrapper 'echo run > app/.envrc; \"$@\"' test --version 2>&1"
+        assert "new      /srv/share/app/.envrc" in host.succeed(alice(audit))
+        assert ".envrc" not in host.succeed(alice(audit))
         only = "test -e /srv/share/app && ! test -e /srv/share/other && ! test -e /srv/docs/page && echo isolated"
         only = f"cd app && systemd-claude run --wrapper '{only}' test --project-only"
         assert "isolated" in host.succeed(alice(only))

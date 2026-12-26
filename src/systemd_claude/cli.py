@@ -13,6 +13,7 @@ from tempfile import TemporaryFile
 from typing import Any, BinaryIO
 
 from . import (
+    audit,
     completion,
     config,
     desktop,
@@ -114,6 +115,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         read_only_shares=[str(Path(share).resolve()) for share in args.share_read_only],
         hidden_files=args.hide,
         read_only_files=args.protect,
+        audit_files=args.audit,
         ports=args.port,
         render_node=args.render_node,
         window_size=args.window_size,
@@ -399,7 +401,11 @@ def start_claude(target: Machine, arguments: list[str], wrapper: str | None) -> 
     command = [*claude, *arguments]
     if wrapper:
         command = ["bash", "-c", wrapper, "bash", *command]
-    return run_in_guest(target, command, directory, keep_processes=is_background(arguments))
+    before = audit.read_state(target)
+    try:
+        return run_in_guest(target, command, directory, keep_processes=is_background(arguments))
+    finally:
+        audit.print_changes(before, audit.read_state(target))
 
 
 def is_background(arguments: list[str]) -> bool:
@@ -571,6 +577,11 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     add_list(
         "--protect",
         "files in the shares that the machine cannot change, such as .git/hooks",
+        metavar="PATTERN",
+    )
+    add_list(
+        "--audit",
+        "files in the shares whose changes are listed after a run, such as .git/hooks",
         metavar="PATTERN",
     )
     add_list("--port", "host loopback TCP port", type=int)

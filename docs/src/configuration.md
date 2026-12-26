@@ -18,6 +18,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                            |
 | `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                             |
 | `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                           |
+| `audit_files`      | `[]`             | names of files in the shares whose [changes are listed](#changed-files) after a run   |
 | `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                         |
 | `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, [forwarded](./host-services.md) into the machine |
 | `allow_domains`    | `[]`             | if not empty, only these domains are reachable                                        |
@@ -78,6 +79,20 @@ A pattern matches the last part of a path, so `.git/hooks` covers the hooks of e
 
 All shares are searched on every start. This takes longer for directories with many files. Tools that install Git hooks fail in the machine if `.git/hooks` is read-only.
 
+## Changed files
+
+Some files in a share run with your permissions when you use them on the host. `audit_files` takes the same patterns as `hidden_files`, for example:
+
+```toml
+audit_files = [".git/hooks", ".git/config", ".envrc", ".vscode"]
+```
+
+When Claude Code exits, `run` lists the matching files that are new, changed or deleted, in all writable shares. Check them before you use Git, direnv or an editor in these directories. Nothing is reverted.
+
+- Changes that you make on the host during the run are listed as well.
+- Changes of `shell` and of background jobs are not listed.
+- All writable shares are searched before and after every run, which takes longer for directories with many files.
+
 ## Resource limits
 
 `memory`, `cpus` and `tasks` limit the machine as a whole, so that a large build cannot slow down the host. An empty value or 0 means no limit. If the machine reaches the memory limit, the kernel kills a process in it. Programs in the machine still see all cores and the full RAM of the host, so a build may start more jobs than the limit has room for.
@@ -126,6 +141,7 @@ kvm = true
 | `--share-read-only` | `read_only_shares`        |
 | `--hide`            | `hidden_files`            |
 | `--protect`         | `read_only_files`         |
+| `--audit`           | `audit_files`             |
 | `--port`            | `ports`                   |
 | `--render-node`     | `render_node`             |
 | `--window-size`     | `window_size`             |

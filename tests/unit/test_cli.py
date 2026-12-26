@@ -4,7 +4,7 @@ import pytest
 
 from factory import make_machine
 from systemd_claude import cli, config, rootfs
-from systemd_claude.config import Machine
+from systemd_claude.config import Error, Machine
 
 
 @pytest.fixture
@@ -361,6 +361,19 @@ def test_jobs(call, commands):
     assert call("jobs", "test", "attach", "abc") == 0
     assert commands.calls[-1][-3:] == ["claude", "attach", "abc"]
     assert "needs the ID" in call("jobs", "test", "stop")
+
+
+def test_changes_are_listed_when_claude_fails(call, commands, tmp_path, monkeypatch, capsys):
+    declare(shares=[str(tmp_path)], notifications=False, audit_files=[".envrc"])
+    monkeypatch.chdir(tmp_path)
+
+    def run_in_guest(*_arguments, **_options):
+        (tmp_path / ".envrc").touch()
+        raise Error("failed")
+
+    monkeypatch.setattr(cli, "run_in_guest", run_in_guest)
+    assert call("run", "test") == "systemd-claude: failed"
+    assert f"new      {tmp_path}/.envrc" in capsys.readouterr().err
 
 
 def test_a_wrapper_starts_claude(call, commands, tmp_path, monkeypatch):
