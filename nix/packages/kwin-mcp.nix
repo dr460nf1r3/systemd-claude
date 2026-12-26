@@ -1,78 +1,57 @@
 {
   lib,
-  python3Packages,
+  rustPlatform,
   fetchFromGitHub,
-  gobject-introspection,
-  wrapGAppsNoGuiHook,
-  at-spi2-core,
+  makeWrapper,
+  versionCheckHook,
   dbus,
   kdePackages,
-  libei,
-  wayland-utils,
-  wl-clipboard,
-  wtype,
+  libxkbcommon,
 }:
-python3Packages.buildPythonApplication rec {
+rustPlatform.buildRustPackage (finalAttrs: {
   pname = "kwin-mcp";
-  version = "1.0.0-unstable-2026-12-24";
-  pyproject = true;
+  version = "1.0.1";
 
   src = fetchFromGitHub {
     owner = "isac322";
     repo = "kwin-mcp";
-    rev = "68a4aad47380331e3c355ec080f9182123730c41";
-    hash = "sha256-kyY72AYB2xjrbcD8lC4OXUAR/KQDWlTodTOGZMTxfAI=";
+    tag = "v${finalAttrs.version}";
+    hash = "sha256-5wi53RemW2t1RjUvCkRarT3PLey13NGKa3p+qzG7/Jc=";
   };
 
+  sourceRoot = "${finalAttrs.src.name}/crates/agent-kwin";
+
+  cargoHash = "sha256-/cKGVdAxfFOVmHRXnUoSvyzXWPP7NWIMJMfWcHv3VIE=";
+
+  # The tests start dbus-daemon with /etc/dbus-1/session.conf, which the sandbox does not have
   postPatch = ''
-    substituteInPlace src/kwin_mcp/input.py \
-      --replace-fail 'CDLL("libei.so.1")' 'CDLL("${lib.getLib libei}/lib/libei.so.1")'
-    substituteInPlace src/kwin_mcp/{core,input,session,screenshot}.py \
-      --replace-fail sys.executable '"${placeholder "out"}/libexec/python"'
+    substituteInPlace src/bus.rs \
+      --replace-fail '"--session"' '"--config-file=${dbus}/share/dbus-1/session.conf"'
   '';
 
-  build-system = [ python3Packages.uv-build ];
+  buildFeatures = [ "kwin-mcp-package" ];
 
-  nativeBuildInputs = [
-    gobject-introspection
-    wrapGAppsNoGuiHook
-  ];
+  nativeBuildInputs = [ makeWrapper ];
 
-  buildInputs = [ at-spi2-core ];
+  nativeCheckInputs = [ dbus ];
 
-  dependencies = with python3Packages; [
-    dbus-python
-    mcp
-    pillow
-    pygobject3
-  ];
-
-  # The bare interpreter does not find kwin_mcp, so the helper processes need PYTHONPATH
-  postInstall = ''
-    makeWrapper ${python3Packages.python.interpreter} $out/libexec/python \
-      --prefix PYTHONPATH : "$out/${python3Packages.python.sitePackages}:${python3Packages.makePythonPath dependencies}"
+  preCheck = ''
+    export LD_LIBRARY_PATH=${lib.makeLibraryPath [ libxkbcommon ]}
   '';
 
-  dontWrapGApps = true;
-
-  preFixup = ''
-    makeWrapperArgs+=("''${gappsWrapperArgs[@]}")
+  postFixup = ''
+    patchelf --add-rpath ${lib.makeLibraryPath [ libxkbcommon ]} $out/bin/agent-kwin
+    wrapProgram $out/bin/agent-kwin --prefix PATH : ${
+      lib.makeBinPath [
+        dbus
+        kdePackages.spectacle
+      ]
+    }
   '';
 
-  makeWrapperArgs = [
-    "--prefix"
-    "PATH"
-    ":"
-    (lib.makeBinPath [
-      dbus
-      kdePackages.spectacle
-      wayland-utils
-      wl-clipboard
-      wtype
-    ])
-  ];
-
-  pythonImportsCheck = [ "kwin_mcp.server" ];
+  nativeInstallCheckInputs = [ versionCheckHook ];
+  versionCheckProgram = "${placeholder "out"}/bin/agent-kwin";
+  doInstallCheck = true;
 
   meta = {
     description = "MCP server for GUI automation on KDE Plasma 6 Wayland";
@@ -81,4 +60,4 @@ python3Packages.buildPythonApplication rec {
     mainProgram = "kwin-mcp";
     platforms = lib.platforms.linux;
   };
-}
+})

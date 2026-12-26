@@ -36,9 +36,6 @@ $ systemd-claude update garuda
 
 This takes a [snapshot](./usage.md#snapshots) if the machine is on Btrfs, starts the machine and runs _garuda-update_ in it. If the update breaks the machine, stop it and restore the snapshot.
 
-> [!NOTE]
-> kwin-mcp is installed in a virtual environment in `/opt/kwin-mcp/`, which _pacman_ does not update. After an update to a new minor version of Python, it has to be created again.
-
 ## Boot hooks
 
 A machine boots without a kernel, an initramfs or a boot loader. The pacman hooks that maintain them would only slow down updates, so they are turned off. The directory `/etc/systemd-claude/pacman-hooks/` in the machine contains a link to `/dev/null` for each of them. To turn one on again, delete its link.

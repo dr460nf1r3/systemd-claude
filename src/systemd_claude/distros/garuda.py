@@ -5,18 +5,9 @@ from systemd_claude.run import run
 
 from .base import Distro
 
-KWIN_MCP_REVISION = "68a4aad47380331e3c355ec080f9182123730c41"
-KWIN_MCP_VENV = "/opt/kwin-mcp"
-
 PACKAGES = (
-    "at-spi2-core",
     "claude-code",
-    "libei",
-    "python",
-    "python-dbus",
-    "python-gobject",
-    "python-pillow",
-    "python-pip",
+    "kwin-mcp",
     "spectacle",
     "wl-clipboard",
     "xorg-xwayland",
@@ -55,7 +46,6 @@ class Garuda(Distro):
         self._disable_boot_hooks()
         self._install_packages()
         self._create_user()
-        self._install_kwin_mcp()
         self._configure_units()
 
     def build_package_command(self) -> list[str]:
@@ -101,12 +91,6 @@ class Garuda(Distro):
             "etc/sudoers.d/50-systemd-claude", f"{user} ALL=(ALL:ALL) NOPASSWD: ALL\n", 0o440
         )
         self._write(f"var/lib/systemd/linger/{user}", "")
-
-    def _install_kwin_mcp(self) -> None:
-        self._run("python", "-m", "venv", "--system-site-packages", KWIN_MCP_VENV)
-        archive = f"https://github.com/isac322/kwin-mcp/archive/{KWIN_MCP_REVISION}.tar.gz"
-        self._run(f"{KWIN_MCP_VENV}/bin/pip", "install", f"kwin-mcp @ {archive}")
-        self._run("ln", "--symbolic", f"{KWIN_MCP_VENV}/bin/kwin-mcp", "/usr/local/bin/kwin-mcp")
 
     def _configure_units(self) -> None:
         root = self.machine.root

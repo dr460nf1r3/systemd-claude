@@ -57,7 +57,7 @@
             };
             detect-secrets = {
               enable = true;
-              entry = "${pkgs.detect-secrets}/bin/detect-secrets-hook --exclude-lines '(rev|hash|KWIN_MCP_REVISION) = '";
+              entry = "${pkgs.detect-secrets}/bin/detect-secrets-hook --exclude-lines '(rev|hash|cargoHash) = '";
               excludes = [ "\\.lock$" ];
             };
             ty = {
