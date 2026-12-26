@@ -1,3 +1,4 @@
+import json
 import sys
 
 import pytest
@@ -359,6 +360,46 @@ def test_variables_are_passed_as_settings(call, commands, tmp_path, monkeypatch)
     assert call("run", "--env", "A=1=2", "--env", "B=", "test") == 0
     assert '--settings={"env": {"A": "1=2", "B": ""}}' in commands.calls[-1]
     assert call("run", "--env", "A", "test") == 2
+
+
+@pytest.mark.parametrize(
+    ("ids", "command"),
+    [(["abc"], ["claude", "attach", "abc"]), (["abc", "def"], ["claude", "agents", "--cwd={}"])],
+)
+def test_attach_finds_the_job_of_the_directory(call, tmp_path, monkeypatch, ids, command):
+    declare(shares=[str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+    started = []
+
+    def run_in_guest(_target, arguments, _directory, stdout=None):
+        if stdout:
+            entries = [{"id": name, "kind": "background", "cwd": str(tmp_path)} for name in ids]
+            stdout.write(json.dumps(entries).encode())
+        else:
+            started.append(arguments)
+        return 0
+
+    monkeypatch.setattr(cli, "run_in_guest", run_in_guest)
+    assert call("attach", "test") == 0
+    assert started == [[part.format(tmp_path) for part in command]]
+
+
+def test_attach_without_a_job(call, tmp_path, monkeypatch):
+    declare(shares=[str(tmp_path)])
+    monkeypatch.chdir(tmp_path)
+
+    def run_in_guest(_target, _arguments, _directory, stdout):
+        stdout.write(b"[]")
+        return 0
+
+    monkeypatch.setattr(cli, "run_in_guest", run_in_guest)
+    assert "no background job" in call("attach", "test")
+
+
+def test_attach_with_an_id_works_everywhere(call, commands):
+    declare()
+    assert call("attach", "test", "abc") == 0
+    assert commands.calls[-1][-3:] == ["claude", "attach", "abc"]
 
 
 def test_jobs(call, commands):

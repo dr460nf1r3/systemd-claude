@@ -19,6 +19,7 @@ from . import (
     config,
     desktop,
     doctor,
+    jobs,
     machine,
     network,
     notify,
@@ -437,6 +438,24 @@ def manage_jobs(args: argparse.Namespace) -> int:
     return run_in_guest(target, ["claude", *command], Path("/home", target.guest_user))
 
 
+def attach(args: argparse.Namespace) -> int:
+    if args.job:
+        args.action = "attach"
+        return manage_jobs(args)
+    target = load_as_user(args)
+    directory = find_shared_directory(target)
+    with TemporaryFile() as output:
+        command = ["claude", "agents", "--json", "--all"]
+        if run_in_guest(target, command, directory, stdout=output) != 0:
+            raise Error(f"cannot list the background jobs of {target.name}")
+        output.seek(0)
+        found = jobs.find_jobs(output.read().decode(errors="replace"), directory)
+    if not found:
+        raise Error(f"no background job in {directory}, see: systemd-claude jobs {target.name}")
+    command = ["attach", found[0]] if len(found) == 1 else ["agents", f"--cwd={directory}"]
+    return run_in_guest(target, ["claude", *command], directory)
+
+
 def shell(args: argparse.Namespace) -> int:
     target = load_as_user(args)
     command = args.arguments or ["bash", "-l"]
@@ -722,6 +741,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = command("jobs", manage_jobs, "list background jobs, or work with one of them")
     sub.add_argument("action", nargs="?", choices=("attach", "logs", "stop", "rm"))
     sub.add_argument("job", nargs="?", help="ID of the job")
+    sub = command("attach", attach, "open the background job of the current directory")
+    sub.add_argument("job", nargs="?", help="ID of a job in any directory")
     sub = command("shell", shell, "run a shell or a command in the current directory")
     sub.add_argument("arguments", nargs=argparse.REMAINDER)
 

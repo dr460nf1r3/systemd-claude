@@ -2,12 +2,13 @@ import subprocess
 
 import pytest
 
+from factory import make_machine
 from systemd_claude import setup
 from systemd_claude.config import Error, Machine
 
 
 def build(distro="garuda", image="/image", **values) -> Machine:
-    return Machine(name="test", distro=distro, image=image, owner="alice", **values)
+    return make_machine(distro=distro, image=image, **values)
 
 
 def test_nothing_to_do(commands):

@@ -12,6 +12,8 @@ RESOLV_CONF = Path("/etc/resolv.conf")
 
 Rule = tuple[str, ...]
 
+REPLIES: Rule = ("-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
+
 
 def get_dns_unit(machine: Machine) -> str:
     return f"systemd-claude-{machine.name}-dns.service"
@@ -25,7 +27,7 @@ def _build_filter(machine: Machine) -> list[Rule]:
     """Rules for the connections that the machine opens, the first match decides."""
     reject = ("-j", "REJECT")
     rules: list[Rule] = [
-        ("-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"),
+        REPLIES,
         ("!", "-s", str(machine.subnet), "-j", "DROP"),
     ]
     rules += [("-d", network, "-j", "ACCEPT") for network in machine.allow_networks]
@@ -44,7 +46,6 @@ def _build_filter(machine: Machine) -> list[Rule]:
 def _build_jumps(machine: Machine) -> list[tuple[str, str, Rule]]:
     """Rules in shared chains, in the order in which they have to match."""
     interface = machine.interface
-    replies = ("-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
     dns = ("-i", interface, "-d", str(machine.host_address.ip), "--dport", "53", "-j", "ACCEPT")
     return [
         (
@@ -54,8 +55,8 @@ def _build_jumps(machine: Machine) -> list[tuple[str, str, Rule]]:
         ),
         # Accepted explicitly because Docker sets the FORWARD policy to DROP
         ("filter", "FORWARD", ("-i", interface, "-j", _get_filter_name(machine))),
-        ("filter", "FORWARD", ("-o", interface, *replies)),
-        ("filter", "INPUT", ("-i", interface, *replies)),
+        ("filter", "FORWARD", ("-o", interface, *REPLIES)),
+        ("filter", "INPUT", ("-i", interface, *REPLIES)),
         ("filter", "INPUT", ("-p", "udp", *dns)),
         ("filter", "INPUT", ("-p", "tcp", *dns)),
         ("filter", "INPUT", ("-i", interface, "-j", "DROP")),

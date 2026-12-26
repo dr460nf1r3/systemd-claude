@@ -42,7 +42,13 @@ To move an open session to the background, enter `/bg`, or press `←` while the
 
 A session in the background keeps running after the command has returned and after the terminal is closed. If you close the terminal without moving the session, it ends. Continue it with `systemd-claude run claude --continue`.
 
-`systemd-claude jobs claude` opens the overview with all of them. To work with a single one, add an action and its ID:
+To return to the session of the current directory, run:
+
+```console
+$ systemd-claude attach claude
+```
+
+If there are several, this opens the overview with the sessions of the directory. `systemd-claude jobs claude` opens the overview with all of them. To work with a single one, add an action and its ID:
 
 | Command                                  | Effect                   |
 | ---------------------------------------- | ------------------------ |
@@ -51,7 +57,7 @@ A session in the background keeps running after the command has returned and aft
 | `systemd-claude jobs claude stop <id>`   | stops it                 |
 | `systemd-claude jobs claude rm <id>`     | removes it from the list |
 
-Stopping the machine ends all jobs. Claude Code ends the process of a finished job after about an hour, attaching starts it again.
+Stopping the machine ends all jobs. Claude Code ends the process of a finished job after about an hour, `attach` starts it again.
 
 ## Notifications
 
@@ -187,6 +193,7 @@ This runs it in a temporary copy like `--ephemeral`, but the Git repository that
 | `systemd-claude clone <name> <new_name>`        | copies a stopped machine to a new one                                               |
 | `systemd-claude run <name> [arguments]`         | runs Claude Code in the current directory                                           |
 | `systemd-claude jobs <name> [action] [id]`      | lists background jobs, or opens or ends one                                         |
+| `systemd-claude attach <name> [id]`             | opens the background job of the current directory                                   |
 | `systemd-claude shell <name> [command]`         | runs a shell or a command in the current directory                                  |
 | `systemd-claude desktop <name>`                 | opens the desktop in a window                                                       |
 | `systemd-claude clipboard <name> push`          | copies the clipboard to the machine, or back with `pull`                            |

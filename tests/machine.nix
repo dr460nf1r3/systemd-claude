@@ -381,8 +381,10 @@ in
         print(host.succeed(alice(f"systemd-claude run {api} test --bg hello 2>&1")))
         host.sleep(8)
         assert "in the background" in host.succeed(alice("systemd-claude status test"))
+        host.execute(alice("timeout 8 script --quiet --command 'systemd-claude attach test' /dev/null"))
         host.sleep(8)
         assert "in the background" in host.succeed(alice("systemd-claude status test"))
+        assert "no background job" in host.fail(alice("cd app && systemd-claude attach test 2>&1"))
         host.succeed(guest("claude daemon stop --any"))
         host.wait_until_fails(alice("systemd-claude status test | grep 'in the background'"), timeout=30)
 

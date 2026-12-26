@@ -1,5 +1,6 @@
 import pytest
 
+import factory
 from systemd_claude import rootfs, untrusted
 from systemd_claude.config import DISTRO_NAMES, Error, Machine
 from systemd_claude.distros import DISTROS, get_distro
@@ -8,7 +9,7 @@ from systemd_claude.distros.nixos import SYSTEM_PROFILE, NixOS
 
 
 def make_machine(image, distro="garuda") -> Machine:
-    return Machine(name="test", distro=distro, image=str(image), owner="alice")
+    return factory.make_machine(distro=distro, image=str(image))
 
 
 @pytest.fixture

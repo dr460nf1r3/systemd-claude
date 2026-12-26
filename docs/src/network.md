@@ -30,7 +30,7 @@ If `allow_domains` is set, the machine only reaches these domains, their subdoma
 allow_domains = ["anthropic.com", "claude.ai", "claude.com", "github.com"]
 ```
 
-Keep in mind that package managers and Git hosts often use further domains for downloads. If a download fails, see [Finding blocked domains](#finding-blocked-domains).
+Package managers and Git hosts often use further domains for downloads. If a download fails, see [Finding blocked domains](#finding-blocked-domains).
 
 > [!NOTE]
 > The filter works on addresses. If an allowed domain shares its address with other sites, for example on a CDN, these are reachable as well.
