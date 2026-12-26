@@ -79,6 +79,15 @@ def test_allowlist_set_exists_before_its_rule(commands, monkeypatch, tmp_path):
     assert lines[-1] == "systemctl restart systemd-claude-test-dns.service"
 
 
+def test_interface_comes_up_after_the_rules(commands, monkeypatch, tmp_path):
+    monkeypatch.setattr(network, "Path", lambda _path: tmp_path / "sysctl")
+    commands.failing += ["-D", "-F", "-X"]
+    network.configure_network(make_machine())
+    lines = commands.lines()
+    last_rule = max(i for i, line in enumerate(lines) if line.startswith("iptables"))
+    assert lines.index("ip link set ve-test up") > last_rule
+
+
 def test_remove_rules_deletes_until_iptables_fails(commands):
     commands.failing.append("iptables")
     network.remove_rules(make_machine())

@@ -68,8 +68,6 @@ def configure_network(machine: Machine) -> None:
         run("nmcli", "device", "set", interface, "managed", "no", check=False, capture_output=True)
     Path(f"/proc/sys/net/ipv6/conf/{interface}/disable_ipv6").write_text("1")
     Path("/proc/sys/net/ipv4/ip_forward").write_text("1")
-    run("ip", "address", "replace", str(machine.host_address), "dev", interface)
-    run("ip", "link", "set", interface, "up")
 
     remove_rules(machine)
     if machine.allow_domains:
@@ -79,6 +77,10 @@ def configure_network(machine: Machine) -> None:
         run("iptables", "-w", "-A", _get_filter_name(machine), *rule)
     for table, chain, rule in reversed(_build_jumps(machine)):
         run("iptables", "-w", "-t", table, "-I", chain, *rule)
+
+    # Not before the rules, or the first connections of the machine are unfiltered
+    run("ip", "address", "replace", str(machine.host_address), "dev", interface)
+    run("ip", "link", "set", interface, "up")
     run("systemctl", "restart", get_dns_unit(machine))
 
 
