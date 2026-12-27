@@ -173,7 +173,7 @@ def test_other_requests_are_refused(service, connect):
     for method, path, body, headers, status in (
         ("POST", "/admin", b"", {}, 403),
         ("DELETE", "/mcp", b"", {}, 403),
-        ("POST", "/mcp", iter([call("read")]), {"Transfer-Encoding": "chunked"}, 411),
+        ("POST", "/mcp", b"", {"Transfer-Encoding": "chunked"}, 411),
         ("POST", "/mcp", b"", {"Content-Length": "99999999999"}, 413),
     ):
         connection = connect()
