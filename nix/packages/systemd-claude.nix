@@ -14,7 +14,7 @@
 }:
 python3Packages.buildPythonApplication {
   pname = "systemd-claude";
-  version = "1.0.0";
+  version = "1.1.0";
   pyproject = true;
 
   src = lib.fileset.toSource {
