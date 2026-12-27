@@ -259,7 +259,10 @@ def start(machine: Machine, program: str) -> None:
 
     run("systemctl", "daemon-reload")
     if sockets:
-        run("systemctl", "restart", *sockets)
+        # systemd refuses to start a socket while its service still runs, for example after a crash
+        services = [socket.replace(".socket", ".service") for socket in sockets]
+        run("systemctl", "stop", *sockets, *services)
+        run("systemctl", "start", *sockets)
     run("systemctl", "start", machine.unit)
     _wait_until_booted(machine)
 

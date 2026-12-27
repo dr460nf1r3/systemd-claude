@@ -84,9 +84,11 @@ def test_start_writes_units_before_starting(units, owner, commands):
     assert "PrivateUsersOwnership=map" in (units / "nspawn/test.nspawn").read_text()
     assert "Capability=CAP_PERFMON\n" in (units / "nspawn/test.nspawn").read_text()
     assert "127.0.0.1:8123" in (units / "units/systemd-claude-test-port-8123.service").read_text()
-    assert commands.lines()[-4:] == [
+    port = "systemd-claude-test-port-8123"
+    assert commands.lines()[-5:] == [
         "systemctl daemon-reload",
-        "systemctl restart systemd-claude-test-port-8123.socket",
+        f"systemctl stop {port}.socket {port}.service",
+        f"systemctl start {port}.socket",
         "systemctl start systemd-nspawn@test.service",
         "systemctl --machine=claude@test --user is-active default.target",
     ]
