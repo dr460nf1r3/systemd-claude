@@ -1,6 +1,6 @@
 # NixOS machine
 
-The default configuration contains Plasma, Claude Code, kwin-mcp and Git. It is exposed as `nixosConfigurations.claude-x86_64` and `nixosConfigurations.claude-aarch64`.
+The default configuration contains Plasma, Claude Code, agent-kwin and Git. It is exposed as `nixosConfigurations.claude-x86_64` and `nixosConfigurations.claude-aarch64`.
 
 ## Declared machine
 

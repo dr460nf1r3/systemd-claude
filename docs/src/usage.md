@@ -81,9 +81,9 @@ To open the desktop in a window, run:
 $ systemd-claude desktop claude
 ```
 
-Applications that Claude Code starts appear in this window, and kwin-mcp sends its input to the same session. You can use the mouse and the keyboard in the window at the same time.
+Applications that Claude Code starts appear in this window, and agent-kwin sends its input to the same session. You can use the mouse and the keyboard in the window at the same time.
 
-Accessibility is switched on in the desktop, so kwin-mcp can read the controls of applications and does not depend on screenshots alone.
+Accessibility is switched on in the desktop, so agent-kwin can read the controls of applications and does not depend on screenshots alone.
 
 > [!NOTE]
 > Closing the window ends the desktop session and all applications in it. Minimize the window if Claude Code is still using it.

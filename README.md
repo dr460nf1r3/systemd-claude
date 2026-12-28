@@ -9,7 +9,7 @@
 [![Commitizen friendly](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](https://commitizen-tools.github.io/commitizen/)
 [![Renovate enabled](https://img.shields.io/badge/renovate-enabled-brightgreen?logo=renovate&logoColor=white)](https://docs.renovatebot.com)
 
-systemd-claude runs [Claude Code](https://code.claude.com/docs) in [systemd-nspawn](https://www.freedesktop.org/software/systemd/man/latest/systemd-nspawn.html) machines with a KDE Plasma desktop. The desktop opens as a window on the host. Claude Code drives the same desktop from inside the machine with [kwin-mcp](https://github.com/isac322/kwin-mcp), so you can watch and use an application while it is being tested.
+systemd-claude runs [Claude Code](https://code.claude.com/docs) in [systemd-nspawn](https://www.freedesktop.org/software/systemd/man/latest/systemd-nspawn.html) machines with a KDE Plasma desktop. The desktop opens as a window on the host. Claude Code drives the same desktop from inside the machine with [agent-kwin](https://github.com/isac322/agent-kwin), so you can watch and use an application while it is being tested.
 
 A machine is a container with its own user namespace, and runs NixOS or Garuda Linux. Claude Code can use _sudo_ in it without a password, but root in the machine is an unprivileged UID on the host.
 

@@ -7,7 +7,7 @@ from .base import Distro
 
 PACKAGES = (
     "claude-code",
-    "kwin-mcp",
+    "agent-kwin",
     "spectacle",
     "wl-clipboard",
     "xorg-xwayland",

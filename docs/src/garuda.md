@@ -21,7 +21,7 @@ $ systemd-claude create garuda \
   --image <image_builder>/mkosi.output/garuda-nspawn-mokka --share ~/projects
 ```
 
-where `<image_builder>` is the checkout of image-builder. This copies the image, updates all packages and installs `claude-code` and kwin-mcp, so it needs network access. If a step fails, the incomplete machine is deleted and you can run the command again.
+where `<image_builder>` is the checkout of image-builder. This copies the image, updates all packages and installs `claude-code` and agent-kwin, so it needs network access. If a step fails, the incomplete machine is deleted and you can run the command again.
 
 The image is no longer needed afterwards. A tar archive of a root directory works as well.
 

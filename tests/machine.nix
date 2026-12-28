@@ -312,7 +312,7 @@ in
         assert "wrapped" in host.succeed(alice("systemd-claude run --wrapper 'echo wrapped; \"$@\"' test --version"))
         host.fail("ls -d /var/lib/machines/tmp-* /var/lib/systemd-claude/tmp-*")
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
-        host.succeed(guest("command -v kwin-mcp"))
+        host.succeed(guest("command -v agent-kwin"))
 
     with subtest("notifications"):
         # The run above has started the service. Nothing shows notifications in this VM
@@ -348,7 +348,7 @@ in
         wait_for_desktop()
         host.succeed(guest("busctl --user call org.kde.KWin /KWin org.kde.KWin supportInformation >/dev/null"))
 
-    with subtest("kwin-mcp drives the desktop"):
+    with subtest("agent-kwin drives the desktop"):
         steps = [
             "session_connect",
             "app_launch command=konsole",
@@ -357,7 +357,7 @@ in
             "screen_capture",
         ]
         script = "; ".join(f"echo {shlex.quote(step)}; sleep 8" for step in steps)
-        output = host.succeed(guest(f"{{ {script}; }} | kwin-mcp-cli 2>&1"))
+        output = host.succeed(guest(f"{{ {script}; }} | agent-kwin repl 2>&1"))
         print(output)
         if ".png" not in output:
             print_logs()

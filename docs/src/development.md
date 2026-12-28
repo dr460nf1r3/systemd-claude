@@ -10,7 +10,7 @@
 | `nix build .#checks.x86_64-linux.machine` | runs the VM test          |
 | `nix flake check`                         | runs all checks           |
 
-The VM test in `tests/machine.nix` creates a machine, opens its desktop and lets kwin-mcp type into an application. It needs KVM and about 6 GiB of RAM.
+The VM test in `tests/machine.nix` creates a machine, opens its desktop and lets agent-kwin type into an application. It needs KVM and about 6 GiB of RAM.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org).
 
@@ -34,7 +34,7 @@ Everything that depends on the distribution of a machine is in one class in `src
 Only `install()`, `socket_proxyd` and `prompt` are required. After `install()`, the machine must have the following:
 
 - a user with the name `guest_user`, the UID and GID 1000, _sudo_ without a password and lingering enabled
-- Claude Code and kwin-mcp in the `PATH`, and `/etc/systemd-claude/mcp.json`
+- Claude Code and agent-kwin in the `PATH`, and `/etc/systemd-claude/mcp.json`
 - the user unit `systemd-claude-desktop.service`
 - `systemd-networkd.service` and `systemd-resolved.service` enabled, and no display manager
 

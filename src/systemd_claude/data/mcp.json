@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "kwin": {
-      "command": "kwin-mcp",
-      "args": ["--default-live-session"]
+      "command": "agent-kwin",
+      "args": ["mcp", "--default-live-session"]
     }
   }
 }

@@ -28,7 +28,7 @@ The host and the machine are connected by a pair of virtual interfaces. The inte
 
 `systemd-claude desktop` creates a Wayland socket with the security-context protocol and places it in the exchange directory. The compositor of the host treats every client on this socket as sandboxed.
 
-In the machine, KWin connects to this socket and shows its output as a window. Plasma and all applications connect to KWin in the machine, whose own socket is `wayland-1`. kwin-mcp talks to the same KWin, so its input and yours end up in one session.
+In the machine, KWin connects to this socket and shows its output as a window. Plasma and all applications connect to KWin in the machine, whose own socket is `wayland-1`. agent-kwin talks to the same KWin, so its input and yours end up in one session.
 
 ## Docker in the machine
 

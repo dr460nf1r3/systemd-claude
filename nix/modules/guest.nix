@@ -45,7 +45,7 @@ in
       power-profiles-daemon.enable = overridePlasma false;
       speechd.enable = overridePlasma false;
 
-      # For Plasma only the Orca module enables it, and kwin-mcp reads applications through it
+      # For Plasma only the Orca module enables it, and agent-kwin reads applications through it
       gnome.at-spi2-core.enable = true;
 
       pipewire.enable = true;
@@ -88,7 +88,7 @@ in
 
       systemPackages = [
         llm-agents.packages.${system}.claude-code
-        self.packages.${system}.kwin-mcp
+        self.packages.${system}.agent-kwin
         pkgs.git
         pkgs.wl-clipboard
       ];

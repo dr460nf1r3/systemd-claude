@@ -42,7 +42,7 @@ jobs:
           .#checks.${{ matrix.system }}.pre-commit
           .#checks.${{ matrix.system }}.docs
           .#checks.${{ matrix.system }}.systemd-claude
-          .#checks.${{ matrix.system }}.kwin-mcp
+          .#checks.${{ matrix.system }}.agent-kwin
 
   machine:
     name: VM test
