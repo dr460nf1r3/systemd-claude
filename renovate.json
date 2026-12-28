@@ -4,17 +4,48 @@
   "commitMessageAction": "update",
   "extends": [
     "config:recommended",
+    "config:semverAllWeekly",
     ":gitSignOff",
-    "group:recommended",
-    ":dependencyDashboard",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
     "helpers:pinGitHubActionDigests"
   ],
-  "lockFileMaintenance": {
-    "automerge": false,
-    "enabled": true,
-    "extends": ["schedule:weekly"]
-  },
   "nix": {
     "enabled": true
-  }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["nix/packages/agent-kwin.nix"],
+      "matchStrings": [
+        "pname = \"agent-kwin\";\\s+version = \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "isac322/agent-kwin",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The weekly lock file maintenance refreshes all inputs of flake.lock at once.",
+      "matchManagers": ["nix"],
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Renovate cannot update the Nix hashes, so this fails the checks until a person does. A separate pull request keeps it from blocking the others.",
+      "matchPackageNames": ["isac322/agent-kwin"],
+      "groupName": null,
+      "prBodyNotes": [
+        "Update `hash` and `cargoHash` in `nix/packages/agent-kwin.nix` by hand."
+      ]
+    }
+  ]
 }
