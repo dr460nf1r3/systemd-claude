@@ -18,7 +18,8 @@ If only some addresses fail, check the [network filter](./network.md).
 
 ## The desktop does not open
 
-- `KWin needs a GPU for the desktop`: no AMD or Intel GPU was found, or `render_node` is `none`. List the available nodes with `ls /dev/dri/by-path/` and set `render_node` to one of them. NVIDIA cards are not detected automatically and are untested.
+- `KWin needs a GPU for the desktop`: no AMD or Intel GPU was found, or `render_node` is `none`. List the available nodes with `ls /dev/dri/by-path/` and set `render_node` to one of them. For NVIDIA cards, see [NVIDIA cards](./configuration.md#nvidia-cards).
+- KWin in the machine crashes when Claude Code takes a screenshot: the desktop of the host renders on another GPU than the machine. KWin in the machine needs the same one, so set `render_node` to it. A desktop without a window is not affected.
 - `no wayland socket after 5 seconds`: the command was run outside of a Wayland session, or the compositor does not support the security-context protocol. The error names the journal with the reason.
 
 ## The desktop has disappeared

@@ -152,7 +152,7 @@ let
           type = types.str;
           default = "auto";
           example = "/dev/dri/renderD128";
-          description = "`auto` for the first AMD or Intel GPU, `none`, or a device path. The desktop needs one.";
+          description = "`auto` for the first AMD or Intel GPU, `nvidia`, `none`, or a device path. The desktop needs one.";
         };
 
         window_size = mkOption {

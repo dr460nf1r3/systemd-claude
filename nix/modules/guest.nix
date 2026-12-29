@@ -112,7 +112,13 @@ in
 
         serviceConfig = {
           EnvironmentFile = "/run/systemd-claude/desktop.env";
-          ExecStartPre = "-${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true";
+          # Only KWin may use the socket of the host, otherwise Plasma draws on the host's desktop
+          UnsetEnvironment = "WAYLAND_DISPLAY";
+          ExecStartPre = [
+            # startplasma fails while units of the previous desktop are still stopping
+            ''-${pkgs.coreutils}/bin/timeout 30 ${lib.getExe pkgs.bash} -lc "while systemctl --user list-jobs --no-legend | grep -q ' stop '; do sleep 0.2; done"''
+            "-${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true"
+          ];
           ExecStart = ''${lib.getExe pkgs.bash} -lc "exec startplasma-wayland"'';
           ExecStopPost = "-${pkgs.systemd}/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service";
         };

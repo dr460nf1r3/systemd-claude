@@ -58,6 +58,60 @@ def test_render_node_can_be_turned_off():
     assert machine.find_render_node(make_machine(render_node="none")) is None
 
 
+@pytest.fixture
+def gpus(tmp_path, monkeypatch):
+    """An AMD card and an NVIDIA card, the latter with the higher render node."""
+    for card, node, driver in (
+        ("card1", "renderD128", "amdgpu"),
+        ("card0", "renderD129", "nvidia"),
+    ):
+        device = tmp_path / "devices" / driver
+        (device / "drm" / card).mkdir(parents=True)
+        (tmp_path / "drivers" / driver).mkdir(parents=True)
+        (device / "driver").symlink_to(tmp_path / "drivers" / driver)
+        (tmp_path / "drm" / node).mkdir(parents=True)
+        (tmp_path / "drm" / node / "device").symlink_to(device)
+    dev = tmp_path / "dev"
+    dev.mkdir()
+    for name in ("nvidia0", "nvidiactl", "nvidia-uvm"):
+        (dev / name).touch()
+    monkeypatch.setattr(machine, "DRM_CLASS", tmp_path / "drm")
+    monkeypatch.setattr(machine, "DEV", dev)
+    return dev
+
+
+def test_the_automatic_render_node_is_not_nvidia(gpus):
+    target = make_machine()
+    assert machine.find_devices(target) == [gpus / "dri/renderD128"]
+    assert machine.find_card_nodes(target) == []
+
+
+def test_nvidia_needs_further_device_nodes(gpus):
+    target = make_machine(render_node="nvidia")
+    assert machine.find_devices(target) == [
+        gpus / "dri/renderD129",
+        gpus / "nvidiactl",
+        gpus / "nvidia0",
+    ]
+
+
+def test_the_nvidia_card_node_is_visible_but_not_allowed(gpus, units, owner, commands):
+    owner(1000, 100)
+    commands.failing.append("is-active --quiet")
+    target = make_machine(render_node="nvidia")
+    (target.root / "etc").mkdir(parents=True)
+    machine.start(target, "/bin/systemd-claude")
+    dropin = units / "units/systemd-nspawn@test.service.d/50-systemd-claude.conf"
+    assert f"Bind={gpus}/dri/card0\n" in (units / "nspawn/test.nspawn").read_text()
+    assert "card0" not in dropin.read_text()
+
+
+def test_nvidia_without_a_card_is_an_error(gpus, monkeypatch, tmp_path):
+    monkeypatch.setattr(machine, "DRM_CLASS", tmp_path / "missing")
+    with pytest.raises(Error, match="no NVIDIA card"):
+        machine.find_render_node(make_machine(render_node="nvidia"))
+
+
 def test_kvm_is_passed_to_the_machine(tmp_path, monkeypatch):
     kvm = tmp_path / "kvm"
     monkeypatch.setattr(machine, "KVM", kvm)

@@ -6,6 +6,10 @@ EnvironmentFile=/run/systemd-claude/desktop.env
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_CURRENT_DESKTOP=KDE
 Environment=KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+# Only KWin may use the socket of the host, otherwise Plasma draws on the host's desktop
+UnsetEnvironment=WAYLAND_DISPLAY
+# startplasma fails while units of the previous desktop are still stopping
+ExecStartPre=-/usr/bin/timeout 30 /usr/bin/bash -lc "while systemctl --user list-jobs --no-legend | grep -q ' stop '; do sleep 0.2; done"
 ExecStartPre=-/usr/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
 ExecStart=/usr/bin/bash -lc "exec startplasma-wayland"
 ExecStopPost=-/usr/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service

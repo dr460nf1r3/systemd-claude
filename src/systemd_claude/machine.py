@@ -15,6 +15,8 @@ NSPAWN_DIR = Path("/run/systemd/nspawn")
 UNIT_DIR = Path("/run/systemd/system")
 HOST_PROXYD = tuple(distro.socket_proxyd for distro in DISTROS.values())
 RENDER_DRIVERS = ("amdgpu", "i915", "xe")
+DEV = Path("/dev")
+DRM_CLASS = Path("/sys/class/drm")
 KVM = Path("/dev/kvm")
 BOOT_TIMEOUT = 60
 NIX_STORE = Path("/nix/store")
@@ -36,24 +38,48 @@ def is_outdated(machine: Machine) -> bool:
 def find_render_node(machine: Machine) -> Path | None:
     if machine.render_node == "none":
         return None
-    if machine.render_node != "auto":
-        node = Path(machine.render_node)
-        if not node.exists():
-            raise Error(f"render node {node} does not exist")
+    if machine.render_node == "auto":
+        return find_automatic_render_node()
+    if machine.render_node == "nvidia":
+        node = _find_node_by_driver("nvidia")
+        if node is None:
+            raise Error("no NVIDIA card with a render node was found")
         return node
-    return find_automatic_render_node()
+    node = Path(machine.render_node)
+    if not node.exists():
+        raise Error(f"render node {node} does not exist")
+    return node
 
 
 def find_automatic_render_node() -> Path | None:
-    for entry in sorted(Path("/sys/class/drm").glob("renderD*")):
-        if (entry / "device/driver").resolve().name in RENDER_DRIVERS:
-            return Path("/dev/dri") / entry.name
+    return _find_node_by_driver(*RENDER_DRIVERS)
+
+
+def _find_node_by_driver(*drivers: str) -> Path | None:
+    for entry in sorted(DRM_CLASS.glob("renderD*")):
+        if _get_driver(entry) in drivers:
+            return DEV / "dri" / entry.name
     return None
+
+
+def _get_driver(node: Path) -> str:
+    return (DRM_CLASS / node.name / "device/driver").resolve().name
+
+
+def find_card_nodes(machine: Machine) -> list[Path]:
+    """The NVIDIA driver ignores a render node without its card node, but never opens that one."""
+    node = find_render_node(machine)
+    if node is None or _get_driver(node) != "nvidia":
+        return []
+    cards = sorted((DRM_CLASS / node.name / "device/drm").glob("card*"))
+    return [DEV / "dri" / card.name for card in cards]
 
 
 def find_devices(machine: Machine) -> list[Path]:
     node = find_render_node(machine)
     devices = [node] if node else []
+    if node and _get_driver(node) == "nvidia":
+        devices += [DEV / "nvidiactl", *sorted(DEV.glob("nvidia[0-9]*"))]
     if machine.kvm:
         if not KVM.exists():
             raise Error(f"{KVM} does not exist, turn on virtualization in the firmware setup")
@@ -257,7 +283,9 @@ def start(machine: Machine, program: str) -> None:
     machine.applied_config.write_text(machine.to_toml())
     sockets = _write_ports(machine, program)
     NSPAWN_DIR.mkdir(parents=True, exist_ok=True)
-    (NSPAWN_DIR / f"{machine.name}.nspawn").write_text(render_nspawn_config(machine, devices))
+    # Card nodes are not in DeviceAllow, so the machine sees them but cannot open them
+    nodes = [*devices, *find_card_nodes(machine)]
+    (NSPAWN_DIR / f"{machine.name}.nspawn").write_text(render_nspawn_config(machine, nodes))
     (UNIT_DIR / network.get_dns_unit(machine)).write_text(network.render_dns_unit(machine))
     dropin = UNIT_DIR / f"{machine.unit}.d"
     dropin.mkdir(parents=True, exist_ok=True)

@@ -4,7 +4,7 @@
 
 - systemd, _sudo_, _dnsmasq_, _iptables_, _ipset_, _iproute2_, Python 3.11 or later and util-linux 2.39 or later
 - Shared directories on a file system that supports ID-mapped mounts, such as Btrfs, ext4 or XFS
-- For the desktop, an AMD or Intel GPU and a Wayland compositor with the [security-context](https://wayland.app/protocols/security-context-v1) protocol, such as KWin
+- For the desktop, an AMD, Intel or [NVIDIA](./configuration.md#nvidia-cards) GPU and a Wayland compositor with the [security-context](https://wayland.app/protocols/security-context-v1) protocol, such as KWin
 - For NixOS machines, Nix with flakes
 
 The NixOS module brings the required programs with it.

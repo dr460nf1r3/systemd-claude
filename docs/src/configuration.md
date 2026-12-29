@@ -8,40 +8,40 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 
 ## Keys
 
-| Key                | Default          | Content                                                                                      |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------- |
-| `distro`           |                  | `nixos` or `garuda`                                                                          |
-| `image`            |                  | `<flake>#<configuration>`, a root directory or a tar archive                                 |
-| `owner`            |                  | host user the shares are written as                                                          |
-| `guest_user`       | `"claude"`       | user in the machine                                                                          |
-| `shares`           | `[]`             | host directories, writable in the machine at the same path                                   |
-| `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                                   |
-| `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                                    |
-| `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                                  |
-| `audit_files`      | `[]`             | names of files in the shares whose [changes are listed](#changed-files) after a run          |
-| `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                                |
-| `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, [forwarded](./host-services.md) into the machine        |
-| `port_rules`       | `[]`             | HTTP requests that `ports` accept, see [Limiting a port](./host-services.md#limiting-a-port) |
-| `allow_domains`    | `[]`             | if not empty, only these domains are reachable                                               |
-| `block_domains`    | `[]`             | domains that do not resolve                                                                  |
-| `allow_networks`   | `[]`             | IPv4 networks that are always reachable                                                      |
-| `block_networks`   | private networks | IPv4 networks that are not reachable                                                         |
-| `render_node`      | `"auto"`         | first AMD or Intel GPU, `"none"`, or a path such as `/dev/dri/renderD128`                    |
-| `window_size`      | `"1600x900"`     | width and height of the desktop                                                              |
-| `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                                        |
-| `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests                       |
-| `ephemeral`        | `false`          | whether all changes are lost when the machine stops                                          |
-| `project_only`     | `false`          | whether `run` [shares only the current project](./usage.md#sharing-a-single-project)         |
-| `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                                 |
-| `cpus`             | `0`              | limit of CPU time in cores                                                                   |
-| `tasks`            | `0`              | limit of processes and threads                                                               |
-| `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                                   |
-| `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code                             |
-| `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                                |
-| `claude_shares`    | `[]`             | [directories](#sessions-shared-with-the-host) in the owner's `~/.claude/`, writable          |
-| `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                                            |
-| `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                                |
-| `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt)                 |
+| Key                | Default          | Content                                                                                                |
+| ------------------ | ---------------- | ------------------------------------------------------------------------------------------------------ |
+| `distro`           |                  | `nixos` or `garuda`                                                                                    |
+| `image`            |                  | `<flake>#<configuration>`, a root directory or a tar archive                                           |
+| `owner`            |                  | host user the shares are written as                                                                    |
+| `guest_user`       | `"claude"`       | user in the machine                                                                                    |
+| `shares`           | `[]`             | host directories, writable in the machine at the same path                                             |
+| `read_only_shares` | `[]`             | host directories, readable in the machine at the same path                                             |
+| `hidden_files`     | `[]`             | names of files in the shares that the machine cannot read                                              |
+| `read_only_files`  | `[]`             | names of files in the shares that the machine cannot change                                            |
+| `audit_files`      | `[]`             | names of files in the shares whose [changes are listed](#changed-files) after a run                    |
+| `share_gids`       | `[]`             | further host group IDs whose files in the shares are writable                                          |
+| `ports`            | `[]`             | TCP ports of the host's `127.0.0.1`, [forwarded](./host-services.md) into the machine                  |
+| `port_rules`       | `[]`             | HTTP requests that `ports` accept, see [Limiting a port](./host-services.md#limiting-a-port)           |
+| `allow_domains`    | `[]`             | if not empty, only these domains are reachable                                                         |
+| `block_domains`    | `[]`             | domains that do not resolve                                                                            |
+| `allow_networks`   | `[]`             | IPv4 networks that are always reachable                                                                |
+| `block_networks`   | private networks | IPv4 networks that are not reachable                                                                   |
+| `render_node`      | `"auto"`         | first AMD or Intel GPU, [`"nvidia"`](#nvidia-cards), `"none"`, or a path such as `/dev/dri/renderD128` |
+| `window_size`      | `"1600x900"`     | width and height of the desktop                                                                        |
+| `window_scale`     | `1.0`            | scaling of the desktop, from 0.5 to 4                                                                  |
+| `kvm`              | `false`          | access to `/dev/kvm` of the host, for example for QEMU and NixOS tests                                 |
+| `ephemeral`        | `false`          | whether all changes are lost when the machine stops                                                    |
+| `project_only`     | `false`          | whether `run` [shares only the current project](./usage.md#sharing-a-single-project)                   |
+| `memory`           | `""`             | limit of RAM, for example `"16G"` or `"50%"`                                                           |
+| `cpus`             | `0`              | limit of CPU time in cores                                                                             |
+| `tasks`            | `0`              | limit of processes and threads                                                                         |
+| `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                                             |
+| `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code                                       |
+| `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                                          |
+| `claude_shares`    | `[]`             | [directories](#sessions-shared-with-the-host) in the owner's `~/.claude/`, writable                    |
+| `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                                                      |
+| `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                                          |
+| `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt)                           |
 
 `distro`, `image` and `owner` are required. The paths in `shares` and `read_only_shares` must be absolute and cannot contain spaces, `:`, `\` or `%`.
 
@@ -113,6 +113,22 @@ When Claude Code exits, `run` lists the matching files that are new, changed or 
 ## Resource limits
 
 `memory`, `cpus` and `tasks` limit the machine as a whole, so that a large build cannot slow down the host. An empty value or 0 means no limit. If the machine reaches the memory limit, the kernel kills a process in it. Programs in the machine still see all cores and the full RAM of the host, so a build may start more jobs than the limit has room for.
+
+## NVIDIA cards
+
+In a window, KWin has to render on the same GPU as the compositor of the host. If that is an NVIDIA card, set `render_node` to `"nvidia"`. The machine then gets the render node of the card, `/dev/nvidiactl` and `/dev/nvidia0`. The card node in `/dev/dri/` is visible as well, because the driver requires it, but the machine cannot open it.
+
+The machine needs the user space driver in the same version as the kernel module of the host. In a NixOS machine, use the packages of the host:
+
+```nix
+{
+  hardware.graphics.extraPackages = host.config.hardware.graphics.extraPackages;
+  environment.etc."egl/egl_external_platform.d".source =
+    "/run/opengl-driver/share/egl/egl_external_platform.d";
+}
+```
+
+where `host` is the entry of the host in `nixosConfigurations`. After an update of the driver, reboot the host before you open the desktop again.
 
 ## Packages and setup script
 

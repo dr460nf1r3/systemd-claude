@@ -627,7 +627,7 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
         "HTTP requests that a port accepts, such as '8080 GET /docs/*', all without a rule",
         metavar="RULE",
     )
-    sub.add_argument("--render-node", default="auto", help="auto, none or a /dev/dri path")
+    sub.add_argument("--render-node", default="auto", help="auto, nvidia, none or a /dev/dri path")
     sub.add_argument("--window-size", default="1600x900", help="size of the desktop")
     sub.add_argument("--window-scale", default=1.0, type=float, help="scaling of the desktop")
     sub.add_argument("--kvm", action="store_true", help="give the machine access to KVM")
