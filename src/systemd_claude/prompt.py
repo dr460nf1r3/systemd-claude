@@ -55,9 +55,14 @@ def _describe_protection(machine: Machine) -> list[str]:
 
 
 def _describe_claude_config(machine: Machine) -> list[str]:
-    if not machine.claude_config:
-        return []
-    return [f"From the host and read-only in ~/.claude: {', '.join(machine.claude_config)}."]
+    facts = []
+    if machine.claude_config:
+        names = ", ".join(machine.claude_config)
+        facts.append(f"From the host and read-only in ~/.claude: {names}.")
+    if machine.claude_shares:
+        names = ", ".join(machine.claude_shares)
+        facts.append(f"Shared with the host and writable in ~/.claude: {names}.")
+    return facts
 
 
 def _describe_desktop(machine: Machine) -> str:

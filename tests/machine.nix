@@ -102,6 +102,8 @@ in
       "d /home/alice/.claude 0700 alice users -"
       "d /home/alice/.claude/skills 0700 alice users -"
       "f /home/alice/.claude/skills/page 0600 alice users - skill"
+      "d /home/alice/.claude/projects 0700 alice users -"
+      "f /home/alice/.claude/projects/host 0600 alice users - thread"
       "f /home/alice/.claude/CLAUDE.md 0600 alice users - instructions"
       "f /srv/docs/page 0644 alice users - text"
       "f /srv/share/existing 0644 alice users - old"
@@ -182,6 +184,7 @@ in
           "skills"
           "CLAUDE.md"
         ];
+        claude_shares = [ "projects" ];
       };
     };
   };
@@ -282,6 +285,8 @@ in
         host.succeed(guest("grep skill ~/.claude/skills/page && grep instructions ~/.claude/CLAUDE.md"))
         host.fail(guest("echo new > ~/.claude/CLAUDE.md"))
         host.succeed(guest("touch ~/.claude/own ~/.claude/skills/own"))
+        host.succeed(guest("grep thread ~/.claude/projects/host && echo new > ~/.claude/projects/guest"))
+        host.succeed("stat --format=%U /home/alice/.claude/projects/guest | grep -x alice")
 
     with subtest("limits"):
         limits = host.succeed("systemctl show systemd-nspawn@test --property=MemoryMax,CPUQuotaPerSecUSec")

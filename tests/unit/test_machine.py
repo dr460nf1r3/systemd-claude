@@ -20,6 +20,12 @@ def units(monkeypatch, host):
     return host
 
 
+def set_owner_home(monkeypatch, home):
+    entry = make_machine().owner_entry
+    entry = type(entry)((*entry[:5], str(home), entry[6]))
+    monkeypatch.setattr(Machine, "owner_entry", entry)
+
+
 def test_idmap_maps_owner_and_groups_to_distinct_guest_ids(owner):
     owner(1000, 100)
     test = make_machine(share_gids=[65534])
@@ -180,9 +186,7 @@ def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch
     (home / ".claude/skills/one").mkdir(parents=True)
     (home / ".claude/skills/.hidden").touch()
     (home / ".claude/CLAUDE.md").touch()
-    entry = make_machine().owner_entry
-    entry = type(entry)((*entry[:5], str(home), entry[6]))
-    monkeypatch.setattr(Machine, "owner_entry", entry)
+    set_owner_home(monkeypatch, home)
     test = make_machine(claude_config=["skills", "CLAUDE.md"])
     test.runtime.mkdir()
 
@@ -202,6 +206,20 @@ def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch
     ]
 
 
+def test_claude_shares_are_writable_in_the_home_of_the_guest_user(units, owner, monkeypatch):
+    owner(1000, 100)
+    set_owner_home(monkeypatch, units)
+    test = make_machine(claude_shares=["projects"], guest_user="bob")
+
+    lines = machine.render_nspawn_config(test, []).splitlines()
+    assert f"Bind={test.runtime}/claude/projects:/home/bob/.claude/projects" in lines
+    assert any(line.endswith(":/run/tmpfiles.d/systemd-claude.conf") for line in lines)
+    assert machine.render_claude_links(test) == "d /home/bob/.claude 0700 bob bob\n"
+    assert machine.find_mounts(test) == [
+        (units / ".claude/projects", test.runtime / "claude/projects")
+    ]
+
+
 def test_only_other_distros_see_the_store_of_the_host(host, monkeypatch):
     monkeypatch.setattr(machine, "NIX_STORE", host)
     nixos = make_machine(claude_config=["skills"])
@@ -216,3 +234,10 @@ def test_only_other_distros_see_the_store_of_the_host(host, monkeypatch):
 def test_rejects_claude_config(entry):
     with pytest.raises(Error, match="claude_config"):
         make_machine(claude_config=[entry])
+    with pytest.raises(Error, match="claude_shares"):
+        make_machine(claude_shares=[entry])
+
+
+def test_rejects_an_entry_that_is_read_only_and_writable():
+    with pytest.raises(Error, match="in claude_config and claude_shares"):
+        make_machine(claude_config=["skills"], claude_shares=["skills"])

@@ -181,7 +181,7 @@ $ systemd-claude run claude --project-only
 
 This runs it in a temporary copy like `--ephemeral`, but the Git repository that contains the current directory is its only share. Outside of a repository, it is the current directory. To do this on every run, set `project_only` to `true`. `shell` and `desktop` still use the machine with all shares.
 
-- Other shares are missing in the copy, for example a shared `~/.claude/projects/`. The transcript of the session is then deleted with the copy.
+- Other shares are missing in the copy, also those in `claude_shares`. The transcript of the session is then deleted with the copy.
 - A Git worktree needs the main repository. If that is in another directory, Git does not work in the copy.
 - Background jobs are not possible.
 

@@ -232,6 +232,17 @@ let
           '';
         };
 
+        claude_shares = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [ "projects" ];
+          description = ''
+            Directories in the owner's `~/.claude` that the machine can write. They appear in
+            `~/.claude` of `guest_user`. With `projects`, the host and the machine share the
+            transcripts and the auto-memory of Claude Code.
+          '';
+        };
+
         packages = mkOption {
           type = types.listOf types.str;
           default = [ ];

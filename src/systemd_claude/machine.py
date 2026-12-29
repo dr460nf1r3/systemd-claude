@@ -103,13 +103,17 @@ def render_nspawn_config(machine: Machine, devices: list[Path]) -> str:
         key = "BindReadOnly" if path in machine.read_only_shares else "Bind"
         lines.append(f"{key}={runtime}/shares/{index}:{path}")
     lines += protection.render_protection(machine)
-    if machine.claude_config:
+    if machine.claude_config or machine.claude_shares:
         lines.append(f"BindReadOnly={runtime}/claude.conf:/run/tmpfiles.d/systemd-claude.conf")
-        if get_distro(machine).uses_host_store and NIX_STORE.is_dir():
-            lines.append(f"BindReadOnly={NIX_STORE}")
+    if machine.claude_config and get_distro(machine).uses_host_store and NIX_STORE.is_dir():
+        lines.append(f"BindReadOnly={NIX_STORE}")
     lines += [
         f"BindReadOnly={runtime}/claude/{entry}:{GUEST_CLAUDE_CONFIG}/{entry}"
         for entry in machine.claude_config
+    ]
+    lines += [
+        f"Bind={runtime}/claude/{entry}:/home/{machine.guest_user}/.claude/{entry}"
+        for entry in machine.claude_shares
     ]
     lines += [
         f"BindReadOnly={runtime}/files/{name}:{path}"
@@ -155,12 +159,11 @@ def find_mounts(machine: Machine) -> list[tuple[Path, Path]]:
         (Path(share), machine.runtime / "shares" / str(index))
         for index, share in enumerate(machine.all_shares)
     ]
-    if not machine.claude_config:
+    entries = [*machine.claude_config, *machine.claude_shares]
+    if not entries:
         return shares
     config = _get_claude_directory(machine)
-    return shares + [
-        (config / entry, machine.runtime / "claude" / entry) for entry in machine.claude_config
-    ]
+    return shares + [(config / entry, machine.runtime / "claude" / entry) for entry in entries]
 
 
 def render_service_dropin(machine: Machine, devices: list[Path], program: str) -> str:
@@ -242,6 +245,9 @@ def start(machine: Machine, program: str) -> None:
     for share in machine.all_shares:
         if not Path(share).is_dir():
             raise Error(f"share {share} is not a directory")
+    for entry in machine.claude_shares:
+        if not (_get_claude_directory(machine) / entry).is_dir():
+            raise Error(f"claude_shares {entry!r} is not a directory")
     for source, _ in find_mounts(machine):
         if not source.exists():
             raise Error(f"{source} does not exist, but is in claude_config")

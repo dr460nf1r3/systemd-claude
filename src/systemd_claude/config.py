@@ -96,6 +96,7 @@ class Machine:
     notifications: bool = True
     claude_args: list[str] = field(default_factory=list)
     claude_config: list[str] = field(default_factory=list)
+    claude_shares: list[str] = field(default_factory=list)
     packages: list[str] = field(default_factory=list)
     setup: str = ""
     prompt: str = ""
@@ -122,9 +123,15 @@ class Machine:
         for pattern in (*self.hidden_files, *self.read_only_files, *self.audit_files):
             if not pattern or pattern.startswith("/") or ".." in Path(pattern).parts:
                 raise Error(f"{pattern!r} must be a path relative to any directory in the shares")
-        for entry in self.claude_config:
-            if not CLAUDE_CONFIG_PATTERN.fullmatch(entry):
-                raise Error(f"claude_config {entry!r} must be the name of an entry in ~/.claude")
+        for key, entries in (
+            ("claude_config", self.claude_config),
+            ("claude_shares", self.claude_shares),
+        ):
+            for entry in entries:
+                if not CLAUDE_CONFIG_PATTERN.fullmatch(entry):
+                    raise Error(f"{key} {entry!r} must be the name of an entry in ~/.claude")
+        if both := set(self.claude_config) & set(self.claude_shares):
+            raise Error(f"{', '.join(sorted(both))}: in claude_config and claude_shares")
 
     def _check_limits(self) -> None:
         if self.memory and not MEMORY_PATTERN.fullmatch(self.memory):

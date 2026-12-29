@@ -134,6 +134,7 @@ def build_machine(args: argparse.Namespace) -> Machine:
         block_domains=args.block_domain,
         allow_networks=args.allow_network,
         claude_config=args.claude_config,
+        claude_shares=args.claude_share,
         packages=args.package,
         setup=args.setup.read_text() if args.setup else "",
         prompt=args.prompt,
@@ -373,6 +374,7 @@ def share_only_project(target: Machine, directory: Path) -> Machine:
         target,
         shares=[str(project)] if is_writable else [],
         read_only_shares=[] if is_writable else [str(project)],
+        claude_shares=[],
     )
 
 
@@ -647,6 +649,7 @@ def add_create_options(sub: argparse.ArgumentParser) -> None:
     add_list(
         "--claude-config", "entry of ~/.claude to share read-only, such as skills or CLAUDE.md"
     )
+    add_list("--claude-share", "directory in ~/.claude to share writable, such as projects")
     add_list("--package", "package to install")
     sub.add_argument(
         "--setup", type=Path, metavar="FILE", help="Bash script that sets up the machine once"

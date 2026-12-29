@@ -291,10 +291,13 @@ def project(tmp_path):
     ],
 )
 def test_project_only_narrows_the_shares(project, directory, shares, read_only):
-    target = make_machine(shares=[str(project)], read_only_shares=[str(project / "docs")])
+    target = make_machine(
+        shares=[str(project)], read_only_shares=[str(project / "docs")], claude_shares=["projects"]
+    )
     narrowed = cli.share_only_project(target, project / directory)
     assert narrowed.shares == [str(project / name) for name in shares]
     assert narrowed.read_only_shares == [str(project / name) for name in read_only]
+    assert narrowed.claude_shares == []
 
 
 def test_project_only_does_not_leave_the_share(project):

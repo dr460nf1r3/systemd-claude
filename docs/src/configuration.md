@@ -38,6 +38,7 @@ The name of a machine consists of up to 12 lowercase letters, digits and hyphens
 | `notifications`    | `true`           | notification on the host when Claude Code finishes or asks                                   |
 | `claude_args`      | `[]`             | arguments that `systemd-claude run` always passes to Claude Code                             |
 | `claude_config`    | `[]`             | entries of the owner's `~/.claude/`, read-only in the machine                                |
+| `claude_shares`    | `[]`             | [directories](#sessions-shared-with-the-host) in the owner's `~/.claude/`, writable          |
 | `packages`         | `[]`             | [packages](#packages-and-setup-script) to install                                            |
 | `setup`            | `""`             | [script](#packages-and-setup-script) that sets up the machine                                |
 | `prompt`           | `""`             | instructions that are added to the [system prompt](./usage.md#system-prompt)                 |
@@ -60,6 +61,21 @@ Home Manager creates these files as links into `/nix/store/`. A Garuda Linux mac
 > Every program in the machine can then read the installed software and the generated configuration files of the host. Secrets do not belong into the Nix store in any case, because every user of the host can read it.
 
 If a hook or an MCP server needs a service of the host, [forward its port](./host-services.md).
+
+## Sessions shared with the host
+
+`claude_shares` lists directories in the `~/.claude/` directory of `owner` that the machine can write. To continue sessions of the host in the machine and the other way around, share the transcripts:
+
+```toml
+claude_shares = ["projects"]
+```
+
+The directory is mounted at `~/.claude/projects/` of `guest_user`, also if the user has another name than `owner`. Claude Code stores sessions by the path of the project, so the project has to be in `shares`. If the machine already has a directory with the same name, the mount hides it, but its files are kept.
+
+An entry cannot be in `claude_config` as well. `hidden_files`, `read_only_files` and `audit_files` do not apply in these directories.
+
+> [!NOTE]
+> `projects` also contains the auto-memory of Claude Code. The machine can change it, and Claude Code on the host loads it later.
 
 ## Protected files
 
@@ -159,6 +175,7 @@ kvm = true
 | `--allow-network`   | `allow_networks`          |
 | `--guest-user`      | `guest_user`              |
 | `--claude-config`   | `claude_config`           |
+| `--claude-share`    | `claude_shares`           |
 | `--package`         | `packages`                |
 | `--setup`           | `setup`, read from a file |
 | `--prompt`          | `prompt`                  |
