@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- systemd, _sudo_, _dnsmasq_, _iptables_, _ipset_, _iproute2_, Python 3.11 or later and util-linux 2.39 or later
+- systemd, _sudo_, _acl_, _dnsmasq_, _iptables_, _ipset_, _iproute2_, Python 3.11 or later and util-linux 2.39 or later
 - Shared directories on a file system that supports ID-mapped mounts, such as Btrfs, ext4 or XFS
 - For the desktop, an AMD, Intel or [NVIDIA](./configuration.md#nvidia-cards) GPU and a Wayland compositor with the [security-context](https://wayland.app/protocols/security-context-v1) protocol, such as KWin
 - For NixOS machines, Nix with flakes
@@ -36,6 +36,13 @@ Then import the host module and enable it:
 ```
 
 where `owner` is the user who runs the machine. This declares the machine `claude`. See [NixOS machine](./nixos.md) for how to adjust it.
+
+### Without a password
+
+Set `passwordless` to `true` to start, stop and use the declared machines without the password for _sudo_. It adds rules for the `owner` of each machine, which only allow these commands with the name of this machine. Commands that change the configuration of a machine, delete it or read its journal still ask for the password. This includes `--ephemeral` and `--project-only`, because they create a temporary machine.
+
+> [!NOTE]
+> The rules are for `security.sudo`. They have no effect with `security.sudo-rs`.
 
 ## Other distributions
 

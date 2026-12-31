@@ -2,6 +2,7 @@
   lib,
   installShellFiles,
   python3Packages,
+  acl,
   btrfs-progs,
   wl-clipboard,
   coreutils,
@@ -38,6 +39,7 @@ python3Packages.buildPythonApplication {
     "PATH"
     ":"
     (lib.makeBinPath [
+      acl
       btrfs-progs
       wl-clipboard
       coreutils

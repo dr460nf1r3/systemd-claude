@@ -2,7 +2,10 @@
 
 import os
 import shutil
+import stat
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 
@@ -254,12 +257,18 @@ def _write_ports(machine: Machine, program: str) -> list[str]:
 
 
 def _make_runtime(machine: Machine) -> None:
+    """Root writes to the runtime directory, so the owner can only enter it, not plant links."""
     owner = machine.owner_entry
-    machine.runtime.parent.mkdir(mode=0o755, exist_ok=True)
-    for path, mode in ((machine.runtime, 0o700), (machine.exchange, 0o755)):
-        path.mkdir(exist_ok=True)
-        path.chmod(mode)
-        os.chown(path, owner.pw_uid, owner.pw_gid)
+    runtime = machine.runtime
+    runtime.parent.mkdir(mode=0o755, exist_ok=True)
+    # Up to version 1.2.0 it belonged to the owner
+    if runtime.exists() and runtime.stat().st_uid != os.geteuid():
+        runtime.rename(runtime.with_name(f".{machine.name}.old"))
+    runtime.mkdir(mode=0o700, exist_ok=True)
+    run("setfacl", "--modify", f"user:{owner.pw_uid}:r-x", runtime)
+    machine.exchange.mkdir(exist_ok=True)
+    machine.exchange.chmod(0o755)
+    os.chown(machine.exchange, owner.pw_uid, owner.pw_gid)
 
 
 def start(machine: Machine, program: str) -> None:
@@ -328,6 +337,22 @@ def stop(machine: Machine) -> None:
     run("systemctl", "daemon-reload")
 
 
+@contextmanager
+def _as_owner(machine: Machine) -> Generator[None]:
+    """The owner can turn shares into links, which must not lead to what only root can reach."""
+    owner = machine.owner_entry
+    groups = os.getgroups()
+    os.setgroups(os.getgrouplist(machine.owner, owner.pw_gid))
+    os.setegid(owner.pw_gid)
+    os.seteuid(owner.pw_uid)
+    try:
+        yield
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+        os.setgroups(groups)
+
+
 def prepare(machine: Machine) -> None:
     cleanup(machine)
     (machine.runtime / "host0.network").write_text(network.render_guest_network(machine))
@@ -340,15 +365,24 @@ def prepare(machine: Machine) -> None:
     sysfs.mkdir(exist_ok=True)
     # An empty network namespace, so that it does not list the interfaces of the host
     run("unshare", "--net", "mount", "--types", "sysfs", "sysfs", sysfs)
-    (machine.runtime / "claude.conf").write_text(render_claude_links(machine))
-    for source, target in find_mounts(machine):
+    with _as_owner(machine):
+        links = render_claude_links(machine)
+        mounts = [(os.open(source, os.O_PATH), target) for source, target in find_mounts(machine)]
+    (machine.runtime / "claude.conf").write_text(links)
+    options = f"X-mount.idmap={build_idmap(machine)}"
+    for source, target in mounts:
         target.parent.mkdir(exist_ok=True)
-        if source.is_dir():
+        if stat.S_ISDIR(os.fstat(source).st_mode):
             target.mkdir(exist_ok=True)
         else:
             target.touch()
-        options = f"X-mount.idmap={build_idmap(machine)}"
-        run("mount", "--bind", "-o", options, source, target)
+        # Canonicalizing would look up the path again, as root
+        descriptor = f"/proc/self/fd/{source}"
+        run(
+            *("mount", "--no-canonicalize", "--bind", "-o", options, descriptor, target),
+            pass_fds=[source],
+        )
+        os.close(source)
 
 
 def cleanup(machine: Machine) -> None:

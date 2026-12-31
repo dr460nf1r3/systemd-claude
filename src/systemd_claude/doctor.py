@@ -14,6 +14,7 @@ PROGRAMS = {
     "machinectl": "copies and deletes machines, often in the package systemd-container",
     "dnsmasq": "is the name server of the machines",
     "iptables": "filters the network",
+    "setfacl": "protects the runtime directory, often in the package acl",
     "ipset": "is needed for allow_domains",
 }
 USER_NAMESPACES = Path("/proc/sys/user/max_user_namespaces")

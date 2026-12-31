@@ -82,7 +82,7 @@ def test_garuda_updates_from_inside(call, commands, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert call("update", "test") == 0
     assert "sudo /bin/systemd-claude hook snapshot-update test" in commands.lines()
-    assert "--working-directory=/" in commands.calls[-1]
+    assert json.loads(commands.calls[-1][5])["directory"] == "/"
     assert commands.calls[-1][-1] == "garuda-update"
 
 
@@ -262,7 +262,9 @@ def test_ephemeral_run_deletes_the_copy(call, commands, tmp_path, monkeypatch):
     monkeypatch.setattr(cli.signal, "signal", lambda *_: None)
     commands.failing.append("--mcp-config")
     assert call("run", "test", "--ephemeral", "--resume") == 1
-    root = [line for line in commands.lines() if line.startswith("sudo /bin/systemd-claude")]
+    root = [
+        line for line in commands.lines() if line.startswith("sudo /bin") and "session" not in line
+    ]
     assert root == [
         "sudo /bin/systemd-claude hook configure tmp-abcdef",
         "sudo /bin/systemd-claude hook clone tmp-abcdef test@",
@@ -270,7 +272,7 @@ def test_ephemeral_run_deletes_the_copy(call, commands, tmp_path, monkeypatch):
         "sudo /bin/systemd-claude hook remove tmp-abcdef",
     ]
     claude = next(argv for argv in commands.calls if "claude" in argv)
-    assert "--machine=claude@tmp-abcdef" in claude
+    assert claude[2:5] == ["hook", "session", "tmp-abcdef"]
     assert claude[-1] == "--resume"
     assert "--ephemeral" not in claude
 
@@ -314,7 +316,7 @@ def test_project_only_runs_in_a_copy(call, commands, project, monkeypatch, argum
     configuration = next(text for text in commands.inputs if text)
     assert f'shares = ["{project}/app"]' in configuration
     claude = next(argv for argv in commands.calls if "claude" in argv)
-    assert "--machine=claude@test" not in claude
+    assert claude[4].startswith("tmp-")
     assert claude[-1] == "--resume"
     assert "--project-only" not in claude
 
@@ -352,9 +354,24 @@ def test_background_jobs_outlive_the_command(call, commands, tmp_path, monkeypat
     declare(shares=[str(tmp_path)], notifications=False)
     monkeypatch.chdir(tmp_path)
     assert call("run", "test", "--bg", "fix it") == 0
-    launcher = "/run/current-system/sw/bin/systemd-run --user --scope --quiet --collect --"
-    assert f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={launcher}" in commands.calls[-1]
     assert "cannot run background jobs" in call("run", "test", "--ephemeral", "--bg", "fix it")
+
+
+def test_a_session_runs_only_in_the_machine(call, monkeypatch):
+    declare()
+    started = []
+    monkeypatch.setattr(cli.os, "execvp", lambda _file, argv: started.extend(argv))
+    options = json.dumps({"directory": "/data", "terminal": False, "keep_processes": False})
+    call("hook", "session", "test", options, "claude", "--machine=.host", "--", "--system")
+
+    separator = started.index("--")
+    assert started[:3] == ["systemd-run", "--machine=claude@test", "--user"]
+    assert started[separator + 6 :] == ["claude", "--machine=.host", "--", "--system"]
+    assert {"--pipe", "--property=KillMode=control-group", "--working-directory=/data"} <= set(
+        started[:separator]
+    )
+    launcher = "/run/current-system/sw/bin/systemd-run --user --scope --quiet --collect --"
+    assert f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={launcher}" in started[:separator]
 
 
 def test_variables_are_passed_as_settings(call, commands, tmp_path, monkeypatch):

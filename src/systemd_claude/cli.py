@@ -8,7 +8,7 @@ import signal
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryFile
 from typing import Any, BinaryIO
@@ -40,6 +40,13 @@ Command = Callable[[argparse.Namespace], int | None]
 
 # Options of run that follow the name of the machine
 RUN_OPTIONS = ("--ephemeral", "--project-only")
+
+
+@dataclass(frozen=True)
+class Session:
+    directory: str
+    terminal: bool
+    keep_processes: bool
 
 
 def find_program() -> str:
@@ -323,27 +330,42 @@ def run_in_guest(
     ensure_started(target)
     if os.environ.get("WAYLAND_DISPLAY"):
         ensure_helper(target, "wayland", "wayland-0")
-    terminal = "--pty" if sys.stdin.isatty() and not streams else "--pipe"
+    session = Session(
+        directory=str(directory),
+        terminal=sys.stdin.isatty() and not streams,
+        keep_processes=keep_processes,
+    )
     return run(
-        "sudo", "systemd-run", f"--machine={target.session}", "--user",
-        "--quiet", "--collect", "--wait", terminal,
+        "sudo", find_program(), "hook", "session", target.name, json.dumps(asdict(session)),
+        *command,
+        check=False, **streams,
+    ).returncode  # fmt: skip
+
+
+def start_session(args: argparse.Namespace) -> None:
+    """Root starts it, but the caller only chooses what runs in the machine."""
+    target = config.load_machine(args.name)
+    session = Session(**json.loads(args.value))
+    wrapper = f"{get_distro(target).systemd_run} --user --scope --quiet --collect --"
+    command = [
+        "systemd-run", f"--machine={target.session}", "--user",
+        "--quiet", "--collect", "--wait", "--pty" if session.terminal else "--pipe",
         # Leftover processes that ignore SIGTERM would block the exit for 90 seconds
         "--property=TimeoutStopSec=5s",
-        f"--property=KillMode={'process' if keep_processes else 'control-group'}",
+        f"--property=KillMode={'process' if session.keep_processes else 'control-group'}",
         # Background jobs get units of their own, so they outlive this one. Not through env,
         # which is a multi-call program on NixOS and fails with the names Claude Code sets
-        f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={get_distro(target).systemd_run} "
-        "--user --scope --quiet --collect --",
+        f"--setenv=CLAUDE_CODE_PROCESS_WRAPPER={wrapper}",
         # Otherwise systemd replaces $NAME in the arguments
         "--expand-environment=no",
-        f"--working-directory={directory}",
+        f"--working-directory={session.directory}",
         f"--setenv=TERM={os.environ.get('TERM', 'xterm-256color')}",
         f"--setenv=COLORTERM={os.environ.get('COLORTERM', '')}",
         # kwin_wayland_wrapper numbers its socket from 1
         "--setenv=WAYLAND_DISPLAY=wayland-1",
-        "--", "/usr/bin/env", "bash", "-lc", 'exec "$@"', "bash", *command,
-        check=False, **streams,
-    ).returncode  # fmt: skip
+        "--", "/usr/bin/env", "bash", "-lc", 'exec "$@"', "bash", *args.command,
+    ]  # fmt: skip
+    os.execvp(command[0], command)  # noqa: S606
 
 
 def run_claude(args: argparse.Namespace) -> int:
@@ -579,6 +601,7 @@ HOOKS: dict[str, Command] = {
     "update": lambda args: get_distro(load_built(args)).install(),
     "clone": copy_root,
     "refresh": refresh,
+    "session": start_session,
     "status": on_machine(status.print_status),
     "remove": delete,
     "snapshot": lambda args: snapshots.create(config.load_machine(args.name), args.value),
@@ -761,6 +784,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("action", choices=HOOKS)
     sub.add_argument("name")
     sub.add_argument("value", nargs="?")
+    sub.add_argument("command", nargs=argparse.REMAINDER)
     sub.set_defaults(function=lambda args: HOOKS[args.action](args))
     return main_parser
 

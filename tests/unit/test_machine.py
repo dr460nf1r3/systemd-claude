@@ -158,6 +158,35 @@ def test_start_writes_units_before_starting(units, owner, commands):
     assert not list((units / "units").glob("*port*"))
 
 
+def test_the_owner_can_only_enter_the_runtime_directory(units, owner, commands, monkeypatch):
+    owner(1000, 100)
+    owners = {}
+    monkeypatch.setattr(machine.os, "chown", lambda path, uid, _gid: owners.update({path: uid}))
+    commands.failing.append("is-active --quiet")
+    test = make_machine(render_node="none")
+    (test.root / "etc").mkdir(parents=True)
+
+    machine.start(test, "/bin/systemd-claude")
+
+    assert f"setfacl --modify user:1000:r-x {test.runtime}" in commands.lines()
+    assert owners == {test.exchange: 1000}
+
+
+def test_a_runtime_directory_of_the_owner_is_replaced(units, owner, commands, monkeypatch):
+    owner(1000, 100)
+    commands.failing.append("is-active --quiet")
+    test = make_machine(render_node="none")
+    (test.root / "etc").mkdir(parents=True)
+    test.runtime.mkdir()
+    (test.runtime / "applied.toml").symlink_to(units / "target")
+    monkeypatch.setattr(machine.os, "geteuid", lambda: -1)
+
+    machine.start(test, "/bin/systemd-claude")
+
+    assert not (units / "target").exists()
+    assert not test.applied_config.is_symlink()
+
+
 def test_start_does_nothing_when_running(units, commands):
     machine.start(make_machine(), "/bin/systemd-claude")
     assert commands.lines() == ["systemctl is-active --quiet systemd-nspawn@test.service"]
@@ -172,15 +201,16 @@ def test_start_needs_a_root_file_system(units, commands):
 def test_prepare_mounts_shares_with_idmap(units, owner, commands):
     owner(1000, 100)
     commands.failing.append("iptables")
-    test = make_machine(shares=["/data/Projects"])
+    test = make_machine(shares=[str(units)])
     test.runtime.mkdir()
 
     machine.prepare(test)
 
     mount = commands.calls[-1]
-    assert mount[:3] == ["mount", "--bind", "-o"]
-    assert mount[3].startswith("X-mount.idmap=u:1000:")
-    assert mount[4:] == ["/data/Projects", str(test.runtime / "shares/0")]
+    assert mount[:4] == ["mount", "--no-canonicalize", "--bind", "-o"]
+    assert mount[4].startswith("X-mount.idmap=u:1000:")
+    assert mount[5].startswith("/proc/self/fd/")
+    assert mount[6] == str(test.runtime / "shares/0")
     assert "Gateway=" in (test.runtime / "host0.network").read_text()
     assert f"unshare --net mount --types sysfs sysfs {test.runtime}/sysfs" in commands.lines()
 
@@ -248,10 +278,7 @@ def test_claude_config_is_mounted_and_linked(units, owner, commands, monkeypatch
 
     assert (test.runtime / "claude/skills").is_dir()
     assert (test.runtime / "claude/CLAUDE.md").is_file()
-    assert commands.calls[-1][-2:] == [
-        str(home / ".claude/CLAUDE.md"),
-        str(test.runtime / "claude/CLAUDE.md"),
-    ]
+    assert commands.calls[-1][-1] == str(test.runtime / "claude/CLAUDE.md")
     assert (test.runtime / "claude.conf").read_text().splitlines() == [
         "d /home/claude/.claude 0700 claude claude",
         "d /home/claude/.claude/skills 0755 claude claude",

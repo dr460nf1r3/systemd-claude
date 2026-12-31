@@ -1,3 +1,4 @@
+import os
 import pwd
 import subprocess
 from collections.abc import Callable
@@ -42,6 +43,14 @@ def host(monkeypatch, tmp_path):
         directory.mkdir()
         monkeypatch.setattr(config, name, directory)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def identity(monkeypatch) -> None:
+    """The tests do not run as root, which may change the user of the process."""
+    monkeypatch.setattr(os, "getgrouplist", lambda _name, gid: [gid])
+    for name in ("seteuid", "setegid", "setgroups"):
+        monkeypatch.setattr(os, name, lambda _id: None)
 
 
 @pytest.fixture

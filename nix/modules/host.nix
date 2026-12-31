@@ -298,6 +298,15 @@ in
       description = "Default `owner` of the machines.";
     };
 
+    passwordless = mkOption {
+      type = types.bool;
+      default = false;
+      description = ''
+        Whether the owners of the declared machines can start, stop and use them without the
+        password for sudo. Other commands, such as `create`, `remove` and `logs`, still ask for it.
+      '';
+    };
+
     defaultMachine = mkOption {
       type = types.bool;
       default = true;
@@ -328,6 +337,42 @@ in
           lib.attrNames cfg.machines
         );
       };
+    };
+
+    security.sudo = lib.mkIf cfg.passwordless {
+      extraRules = lib.mapAttrsToList (
+        name: value:
+        let
+          program = lib.getExe cfg.package;
+          # sudo does not match the store path when it is called through this one
+          systemctl = "/run/current-system/sw/bin/systemctl --machine\\=${value.guest_user}@${name} --user";
+          desktop = "systemd-claude-desktop.service";
+        in
+        {
+          users = [ value.owner ];
+          commands =
+            map
+              (command: {
+                inherit command;
+                options = [ "NOPASSWD" ];
+              })
+              [
+                "${program} start ${name}"
+                "${program} stop ${name}"
+                "${program} hook refresh ${name}"
+                "${program} hook status ${name}"
+                "${program} hook session ${name} *"
+                "${systemctl} is-active --quiet ${desktop}"
+                "${systemctl} start ${desktop}"
+                "${systemctl} stop ${desktop}"
+              ];
+        }
+      ) cfg.machines;
+
+      # Otherwise root would run programs from the PATH of the caller
+      extraConfig = ''
+        Defaults!${lib.getExe cfg.package} secure_path="/run/wrappers/bin:/run/current-system/sw/bin"
+      '';
     };
 
     environment = {

@@ -144,6 +144,7 @@ in
       enable = true;
       owner = "alice";
       defaultMachine = false;
+      passwordless = true;
 
       machines.test = {
         modules = [
@@ -407,6 +408,49 @@ in
             "systemctl show systemd-nspawn@test --property=CPUQuotaPerSecUSec | grep 6s", timeout=90)
         host.succeed("systemd-claude start test")
         host.succeed(guest("grep -c run ~/setup-runs | grep -x 2"))
+
+    with subtest("without a password for sudo"):
+        real = host.succeed("readlink -f /etc/sudoers").strip()
+        host.succeed(f"grep -v '^%wheel.*NOPASSWD' {real} > /run/sudoers && chmod 440 /run/sudoers")
+        host.succeed("echo '%wheel ALL=(ALL:ALL) SETENV: ALL' > /run/wheel && cat /run/wheel /run/sudoers > /run/strict && chmod 440 /run/strict")
+        host.succeed(f"mount --bind /run/strict {real}")
+        host.fail(alice("sudo -n true"))
+        host.succeed(alice("systemd-claude stop test && systemd-claude start test"))
+        host.succeed(guest("true\ntrue"))
+        host.succeed(alice("systemd-claude run test --version"))
+        host.succeed(alice("systemd-claude status test"))
+
+        program = host.succeed("readlink -f /run/current-system/sw/bin/systemd-claude").strip()
+        for refused in (
+            "hook configure test",
+            "hook remove test",
+            "start other",
+            "start test --help",
+        ):
+            assert "password is required" in host.fail(alice(f"sudo -n {program} {refused} 2>&1 </dev/null"))
+        assert "not allowed to set" in host.fail(alice(f"sudo -n PYTHONPATH=/tmp {program} start test 2>&1"))
+        assert "password is required" in host.fail(alice("sudo -n systemd-run --machine=claude@test --user true 2>&1"))
+
+        host.succeed(alice("systemd-claude stop test"))
+        host.succeed("install -D -m 755 /dev/stdin /srv/fake/systemctl <<< $'#!/bin/sh\ntouch /srv/fake/used\nexit 1'")
+        host.succeed("chown -R alice /srv/fake")
+        host.succeed(alice(f"PATH=/srv/fake:$PATH sudo -n {program} start test"))
+        host.fail("test -e /srv/fake/used")
+
+        runtime = "/run/systemd-claude/test"
+        host.fail(alice(f"mv {runtime}/exchange {runtime}/moved"))
+        host.fail(alice(f"ln -s /etc {runtime}/link"))
+        host.fail(f"su - nobody -s /bin/sh -c 'ls {runtime}/exchange'")
+
+        host.succeed("install -d -m 700 /srv/private && install -d /srv/private/open && echo secret > /srv/private/open/file")
+        host.succeed(alice("systemd-claude stop test"))
+        projects = "/home/alice/.claude/projects"
+        host.succeed(f"mv {projects} {projects}.old && ln -s /srv/private/open {projects}")
+        host.fail(alice("systemd-claude start test"))
+        host.succeed(f"rm {projects} && mv {projects}.old {projects}")
+        host.succeed("systemctl reset-failed systemd-nspawn@test || true")
+        host.succeed(alice("systemd-claude start test"))
+        host.succeed(f"umount {real}")
 
     with subtest("stop cleans up"):
         host.succeed(alice("systemd-claude stop test"))

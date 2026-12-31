@@ -14,7 +14,7 @@ systemd-claude does not run a daemon. It writes units for systemd, and `systemd-
 
 The machine runs in a user namespace with 65536 UIDs, which start at an offset derived from its name. Root in the machine therefore has no privileges on the host.
 
-The shares are mounted with an [ID-mapped mount](https://man7.org/linux/man-pages/man2/mount_setattr.2.html). It maps the `owner` on the host to the user in the machine. All other users are not mapped, and the kernel refuses to write their files.
+The shares are mounted with an [ID-mapped mount](https://man7.org/linux/man-pages/man2/mount_setattr.2.html). It maps the `owner` on the host to the user in the machine. All other users are not mapped, and the kernel refuses to write their files. The shares are opened with the permissions of the `owner`, so a link in their place cannot lead to a directory that only root can reach.
 
 ## Network
 
@@ -22,7 +22,7 @@ The host and the machine are connected by a pair of virtual interfaces. The inte
 
 ## Exchange directory
 
-`/run/systemd-claude/<name>/exchange/` on the host is `/run/systemd-claude/` in the machine. It contains the sockets of forwarded ports, the Wayland socket and the socket for notifications.
+`/run/systemd-claude/<name>/` belongs to root, and an ACL lets the `owner` enter it. Only `exchange/` in it is writable for the `owner`. On the host, `/run/systemd-claude/<name>/exchange/` is `/run/systemd-claude/` in the machine. It contains the sockets of forwarded ports, the Wayland socket and the socket for notifications.
 
 ## Desktop
 
