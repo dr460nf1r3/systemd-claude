@@ -435,3 +435,18 @@ def test_a_wrapper_starts_claude(call, commands, tmp_path, monkeypatch):
     start = command.index('export A=1; "$@"')
     assert command[start - 2 : start + 3] == ["bash", "-c", 'export A=1; "$@"', "bash", "claude"]
     assert command[-1] == "--resume"
+
+
+@pytest.mark.parametrize("name", ["remote-control", "rc"])
+def test_remote_control_gets_a_settings_file(call, commands, tmp_path, monkeypatch, name):
+    target = declare(shares=[str(tmp_path)], claude_args=["--model", "opus"], notifications=False)
+    target.exchange.mkdir(parents=True)
+    monkeypatch.chdir(tmp_path)
+    assert call("run", "--env", "A=1", "test", name, "--spawn", "worktree") == 0
+    claude, server, option, *arguments = commands.calls[-1][-5:]
+    assert (claude, server, arguments) == ("claude", name, ["--spawn", "worktree"])
+    assert "claude mcp add-json --scope user kwin" in commands.calls[-1][-7]
+    path = option.removeprefix("--settings=/run/systemd-claude/")
+    settings = json.loads((target.exchange / path).read_text())
+    assert settings["env"] == {"A": "1"}
+    assert str(tmp_path) in settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]

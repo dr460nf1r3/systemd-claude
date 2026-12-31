@@ -59,6 +59,26 @@ If there are several, this opens the overview with the sessions of the directory
 
 Stopping the machine ends all jobs. Claude Code ends the process of a finished job after about an hour, `attach` starts it again.
 
+## Remote Control
+
+With [Remote Control](https://code.claude.com/docs/en/remote-control), you start and follow sessions from the Claude app or [claude.ai/code](https://claude.ai/code), while Claude Code runs in the machine. Change to a Git repository in one of the shares, run the following command and leave it open:
+
+```console
+$ systemd-claude run claude remote-control --spawn worktree
+```
+
+With `--spawn worktree`, each new session gets its own Git worktree, so parallel tasks do not overwrite each other. Without it, all sessions work in the same directory. The first session always uses the current directory. `systemd-claude run claude remote-control --help` lists all options.
+
+Claude Code in the machine has to be signed in with a claude.ai account that has a subscription, as API keys do not work. Run `systemd-claude run claude` once and enter `/login` if necessary. At the first start, the command asks you to confirm Remote Control and to trust the directory.
+
+- Closing the terminal ends the server. Its sessions are offline until you start it again.
+- `claude_args` do not apply, because Remote Control does not accept the options of a normal session. Add options such as `--permission-mode` after `remote-control` instead.
+- The description of the machine is added at the start of each session, and not to the system prompt.
+- agent-kwin is added to the MCP servers of the user in the machine, and stays there.
+- With `allow_domains`, the domains of Claude have to be allowed, see [Network filter](./network.md).
+
+To continue a session that is already open on another device, enter `/remote-control` in it.
+
 ## Notifications
 
 The desktop of the host shows a notification when Claude Code has finished or waits for an answer. systemd-claude passes hooks for this with `--settings`. To turn notifications off, set `notifications` to `false`. This is also necessary if you pass `--settings` yourself.

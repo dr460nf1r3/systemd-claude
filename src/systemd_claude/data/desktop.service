@@ -12,4 +12,4 @@ UnsetEnvironment=WAYLAND_DISPLAY
 ExecStartPre=-/usr/bin/timeout 30 /usr/bin/bash -lc "while systemctl --user list-jobs --no-legend | grep -q ' stop '; do sleep 0.2; done"
 ExecStartPre=-/usr/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
 ExecStart=/usr/bin/bash -lc "exec startplasma-wayland"
-ExecStopPost=-/usr/bin/systemctl --user stop plasma-workspace.target plasma-kwin_wayland.service
+ExecStopPost=-/usr/bin/systemctl --user stop graphical-session.target plasma-workspace.target plasma-kwin_wayland.service

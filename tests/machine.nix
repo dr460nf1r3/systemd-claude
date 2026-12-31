@@ -318,6 +318,10 @@ in
         host.fail("ls -d /var/lib/machines/tmp-* /var/lib/systemd-claude/tmp-*")
         assert host.succeed(alice("systemd-claude shell test echo '$HOME'")).strip() == "$HOME"
         host.succeed(guest("command -v agent-kwin"))
+        # The server itself needs an account
+        assert "--spawn" in host.succeed(alice("systemd-claude run test remote-control --help"))
+        assert "must be logged in" in host.fail(alice("systemd-claude run test remote-control 2>&1"))
+        host.succeed(guest("claude mcp list | grep agent-kwin"))
 
     with subtest("notifications"):
         # The run above has started the service. Nothing shows notifications in this VM

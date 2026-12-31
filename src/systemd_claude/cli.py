@@ -24,6 +24,7 @@ from . import (
     network,
     notify,
     portfilter,
+    remote,
     rootfs,
     setup,
     snapshots,
@@ -403,12 +404,6 @@ def start_claude(
     ensure_started(target)
     if machine.find_render_node(target):
         desktop.start(target, headless=True)
-    claude = [
-        "claude",
-        "--mcp-config=/etc/systemd-claude/mcp.json",
-        f"--append-system-prompt={render_prompt(target)}",
-        *target.claude_args,
-    ]
     settings: dict[str, Any] = {}
     if target.notifications:
         ensure_helper(target, "notify", notify.SOCKET)
@@ -416,9 +411,17 @@ def start_claude(
     if env:
         # A session that moves to the background loses the variables of its process
         settings["env"] = dict(env)
-    if settings:
-        claude.insert(1, f"--settings={json.dumps(settings)}")
-    command = [*claude, *arguments]
+    if remote.is_server(arguments):
+        command = remote.build_command(target, arguments, settings)
+    else:
+        command = [
+            "claude",
+            *([f"--settings={json.dumps(settings)}"] if settings else []),
+            "--mcp-config=/etc/systemd-claude/mcp.json",
+            f"--append-system-prompt={render_prompt(target)}",
+            *target.claude_args,
+            *arguments,
+        ]
     if wrapper:
         command = ["bash", "-c", wrapper, "bash", *command]
     before = audit.read_state(target)
